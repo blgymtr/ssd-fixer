@@ -1,0 +1,39 @@
+#!/bin/zsh
+# SSD Medya Kurtarıcı — macOS .app Ana Başlatıcı
+
+APP_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RES_DIR="$APP_ROOT/Resources"
+LOG_FILE="/tmp/ssd_medya_kurtarici.log"
+PID_FILE="/tmp/ssd_medya_kurtarici.pid"
+
+# Zaten çalışıyorsa direkt tarayıcıyı aç
+if [ -f "$PID_FILE" ]; then
+  OLD_PID="$(cat "$PID_FILE" 2>/dev/null)"
+  if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then
+    open "http://127.0.0.1:8765"
+    exit 0
+  fi
+fi
+
+# Homebrew ve sistem yollarını ekle
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+PYTHON_BIN=""
+for cand in "/opt/homebrew/bin/python3" "/usr/local/bin/python3" "/usr/bin/python3" "$(command -v python3 2>/dev/null)"; do
+  if [ -n "$cand" ] && [ -x "$cand" ]; then
+    if "$cand" --version >/dev/null 2>&1; then
+      PYTHON_BIN="$cand"
+      break
+    fi
+  fi
+done
+
+if [ -z "$PYTHON_BIN" ]; then
+  osascript -e 'display dialog "SSD Medya Kurtarıcı için MacBook'\''unuzda Python 3 (Apple Komut Satırı Araçları) gerekli. Şimdi kurulum penceresi açılacak; Yükle dedikten sonra uygulamayı tekrar açın." buttons {"Tamam"} default button 1 with icon note'
+  xcode-select --install 2>/dev/null || true
+  exit 1
+fi
+
+cd "$RES_DIR" || exit 1
+nohup "$PYTHON_BIN" "$RES_DIR/app.py" >"$LOG_FILE" 2>&1 &
+echo $! >"$PID_FILE"
