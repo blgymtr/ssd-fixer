@@ -302,10 +302,10 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
 
     try:
         with open(file_path, "rb") as f:
-            head = f.read(64)
-            # Dosyanın tamamı veya başı sıfır bayt mı? (exFAT kopma hasarı!)
-            if head == b"\x00" * len(head):
-                return ["corrupt_header"], detected_kind, detected_ext
+            head = f.read(4096)
+            # Dosyanın ilk 4 KB'ı tamamen sıfır bayt mı? (exFAT kopma/sıfırlanma hasarı!)
+            if head and head == b"\x00" * len(head):
+                return ["zeroed_file"], detected_kind, detected_ext
     except OSError:
         return ["permission_denied"], detected_kind, detected_ext
 
@@ -627,7 +627,7 @@ class ScanManager:
             except ValueError:
                 rel_path = str(entry_path)
 
-            is_corrupt = any(x in issues for x in ("corrupt_header", "corrupt_video", "corrupt_image", "empty_file"))
+            is_corrupt = any(x in issues for x in ("zeroed_file", "corrupt_header", "corrupt_video", "corrupt_image", "empty_file"))
             is_hidden = any(
                 x in issues for x in ("hidden_dot", "hidden_flag", "finder_info_corrupt", "trash_or_recovered", "locked", "permission_denied")
             )
@@ -752,18 +752,20 @@ class ExtractManager:
                 with self.lock:
                     self.current_file = item["name"]
 
-                if "empty_file" in item["issues"]:
+                if "empty_file" in item["issues"] or "zeroed_file" in item["issues"]:
                     with self.lock:
                         self.failed += 1
                         self.done += 1
-                        self.messages.append(f"{item['name']}: 0 bayt (boş/bozuk dosya), atlandı.")
+                        reason = "0 bayt (boş)" if "empty_file" in item["issues"] else "tamamen sıfırlanmış (0x00 - veri yok)"
+                        self.messages.append(f"{item['name']}: {reason}, kurtarılamaz.")
                     continue
 
-                # Format sorunu varsa veya kullanıcı özellikle dönüştürme profili seçtiyse dönüştür;
-                # aksi halde (sadece gizli ama uyumlu JPG/MP4 ise) kayıpsız & hızlı kopyala!
+                # Format sorunu veya hasar varsa ya da kullanıcı dönüştürme profili seçtiyse onar/dönüştür;
+                # aksi halde (sadece gizli ama sağlam JPG/MP4 ise) kayıpsız & hızlı kopyala!
                 needs_convert = (
                     force_convert
                     or item["is_format_issue"]
+                    or item["is_corrupt"]
                     or profile in ("editing", "png")
                 )
 
@@ -1037,33 +1039,37 @@ def convert_items_to_mac_format(item_ids, dest_dir_str=None, profile="universal"
                 out_file = out_dir / f"{clean_stem}_{c}{out_ext}"
                 c += 1
 
+            ok_img = False
+            last_img_err = ""
             if has_sips:
                 cmd = ["sips", "-s", "format", sips_fmt]
                 if not want_png:
                     cmd += ["-s", "formatOptions", "92"]
                 cmd += [str(src), "--out", str(out_file)]
                 rc, _, err = run_cmd(cmd, timeout=30)
-                if rc == 0 and out_file.exists():
-                    preserve_mtime(src, out_file)
-                    results["converted"] += 1
+                if rc == 0 and out_file.exists() and out_file.stat().st_size > 0:
+                    ok_img = True
                 else:
-                    results["failed"] += 1
-                    results["messages"].append(f"{src.name}: {err.decode('utf-8', errors='ignore').strip()}")
-            elif has_ffmpeg:
-                cmd = ["ffmpeg", "-y", "-i", str(src)]
+                    last_img_err = err.decode("utf-8", errors="ignore").strip()
+
+            # sips başarısız olduysa (hasarlı EXIF/başlık vb.) ffmpeg hata-toleranslı kurtarma dene
+            if not ok_img and has_ffmpeg:
+                cmd = ["ffmpeg", "-y", "-err_detect", "ignore_err", "-i", str(src)]
                 if not want_png:
                     cmd += ["-q:v", "2"]
                 cmd.append(str(out_file))
                 rc, _, err = run_cmd(cmd, timeout=30)
-                if rc == 0 and out_file.exists():
-                    preserve_mtime(src, out_file)
-                    results["converted"] += 1
+                if rc == 0 and out_file.exists() and out_file.stat().st_size > 0:
+                    ok_img = True
                 else:
-                    results["failed"] += 1
-                    results["messages"].append(f"{src.name}: {err.decode('utf-8', errors='ignore').strip()}")
+                    last_img_err = err.decode("utf-8", errors="ignore")[-160:].strip()
+
+            if ok_img:
+                preserve_mtime(src, out_file)
+                results["converted"] += 1
             else:
                 results["failed"] += 1
-                results["messages"].append(f"{src.name}: Fotoğraf dönüştürmek için macOS sips veya ffmpeg gerekli.")
+                results["messages"].append(f"{src.name}: {last_img_err or 'Fotoğraf onarılamadı/dönüştürülemedi.'}")
 
         elif item["kind"] == "video":
             out_dir = dest_root / "Videolar"
@@ -1122,13 +1128,14 @@ def convert_items_to_mac_format(item_ids, dest_dir_str=None, profile="universal"
                 else:
                     last_err = err.decode("utf-8", errors="ignore")[-200:]
 
-            # 3) Evrensel MP4 (H.264 yuv420p avc1 + AAC 48kHz + faststart)
+            # 3) Evrensel MP4 (H.264 yuv420p avc1 + AAC 48kHz + faststart) — hata toleranslı onarım bayraklarıyla
+            repair_in = ["-err_detect", "ignore_err", "-fflags", "+genpts+igndts+discardcorrupt"]
             if not ok and profile != "editing":
                 if use_videotoolbox:
-                    # Apple Silicon GPU ile 5-10x daha hızlı dönüştürme
+                    # Apple Silicon GPU ile 5-10x daha hızlı dönüştürme + hasarlı kareleri atlama
                     rc, _, err = run_cmd(
                         [
-                            "ffmpeg", "-y", "-i", str(src),
+                            "ffmpeg", "-y", *repair_in, "-i", str(src),
                             "-c:v", "h264_videotoolbox", "-q:v", "65", "-pix_fmt", "yuv420p", "-tag:v", "avc1",
                             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
                             str(out_file),
@@ -1141,7 +1148,7 @@ def convert_items_to_mac_format(item_ids, dest_dir_str=None, profile="universal"
                 if not ok:
                     rc, _, err = run_cmd(
                         [
-                            "ffmpeg", "-y", "-i", str(src),
+                            "ffmpeg", "-y", *repair_in, "-i", str(src),
                             "-c:v", "libx264", "-preset", "fast", "-crf", "20", "-pix_fmt", "yuv420p", "-tag:v", "avc1",
                             "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-movflags", "+faststart",
                             str(out_file),
