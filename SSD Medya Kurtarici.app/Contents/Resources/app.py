@@ -6,6 +6,7 @@ açılmayan fotoğraf ve videoları tarar, önizler, görünür yapar, kurtarır
 Sadece Python 3 standart kütüphanesini kullanır (ek paket gerekmez).
 """
 
+import gzip
 import hashlib
 import json
 import mimetypes
@@ -16,11 +17,13 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import threading
 import time
 import urllib.parse
 import webbrowser
+import zipfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -55,7 +58,23 @@ INCOMPATIBLE_VIDEO_EXTS = {
 }
 ALL_VIDEO_EXTS = NATIVE_VIDEO_EXTS | INCOMPATIBLE_VIDEO_EXTS
 
-ALL_MEDIA_EXTS = ALL_IMAGE_EXTS | ALL_VIDEO_EXTS
+DOCUMENT_EXTS = {
+    ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+    ".odt", ".ods", ".odp", ".pages", ".numbers", ".key",
+    ".rtf", ".txt", ".md", ".csv", ".tsv", ".json", ".xml",
+    ".html", ".htm", ".yml", ".yaml", ".log", ".epub", ".ics"
+}
+ZIP_BASED_DOCS = {".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub"}
+
+ARCHIVE_EXTS = {
+    ".zip", ".rar", ".7z", ".tar", ".gz", ".tgz", ".bz2", ".xz", ".dmg", ".iso"
+}
+
+AUDIO_EXTS = {
+    ".mp3", ".wav", ".m4a", ".flac", ".aac", ".ogg", ".aiff", ".wma"
+}
+
+ALL_MEDIA_EXTS = ALL_IMAGE_EXTS | ALL_VIDEO_EXTS | DOCUMENT_EXTS | ARCHIVE_EXTS | AUDIO_EXTS
 
 # Çöp / kurtarma / gizli sistem klasör adları
 RECOVERY_DIR_NAMES = {
@@ -63,10 +82,13 @@ RECOVERY_DIR_NAMES = {
     "found.002", "lost+found", ".fseventsd", ".spotlight-v100"
 }
 
-# Taranmayacak saf sistem klasörleri (medya barındırmaz)
+# Taranmayacak saf sistem/önbellek klasörleri (tüm sistem taramasında milyonlarca cache dosyasını atlar)
 SKIP_DIR_NAMES = {
     ".spotlight-v100", ".fseventsd", ".documentrevisions-v100",
-    ".temporaryitems", "system volume information", "$extend"
+    ".temporaryitems", "system volume information", "$extend",
+    "library", "node_modules", ".git", ".svn", ".venv", "venv",
+    "__pycache__", ".cache", ".npm", ".cargo", ".rustup",
+    ".pyenv", ".nvm", ".gradle", ".m2", "applications"
 }
 
 # Magic bytes ile uzantısı eksik/bozuk medya tespiti
@@ -290,7 +312,7 @@ def inspect_mac_attributes(file_path: Path, st_res):
 
 def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep_verify: bool = False):
     """
-    Fotoğraf ve videoların gerçekten açılabilir olup olmadığını kontrol eder.
+    Fotoğraf, video, belge, metin ve arşivlerin gerçekten açılabilir olup olmadığını kontrol eder.
     Döndürür: (issues_list, detected_kind, detected_ext)
     """
     issues = []
@@ -303,22 +325,101 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
     try:
         with open(file_path, "rb") as f:
             head = f.read(4096)
-            # Dosyanın ilk 4 KB'ı tamamen sıfır bayt mı? (exFAT kopma/sıfırlanma hasarı!)
+            # Dosyanın ilk 4 KB'ı tamamen sıfır bayt mı? (exFAT/disk kopma hasarı!)
             if head and head == b"\x00" * len(head):
                 return ["zeroed_file"], detected_kind, detected_ext
     except OSError:
         return ["permission_denied"], detected_kind, detected_ext
 
+    # 1) BELGE & METİN KONTROLÜ
+    if kind == "document":
+        if ext == ".pdf":
+            if not head.lstrip().startswith(b"%PDF-"):
+                issues.append("corrupt_document")
+            elif deep_verify:
+                try:
+                    with open(file_path, "rb") as f:
+                        f.seek(max(0, size - 4096))
+                        tail = f.read(4096)
+                    if b"%%EOF" not in tail:
+                        issues.append("corrupt_document")
+                except OSError:
+                    issues.append("permission_denied")
+        elif ext in ZIP_BASED_DOCS:
+            if not head.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+                issues.append("corrupt_document")
+            elif deep_verify:
+                try:
+                    with zipfile.ZipFile(file_path, "r") as zf:
+                        if zf.testzip() is not None:
+                            issues.append("corrupt_document")
+                except Exception:
+                    issues.append("corrupt_document")
+        elif ext in (".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".yml", ".yaml", ".log"):
+            # Metin dosyasında null byte (\x00) varsa dosya bozulmuştur
+            if b"\x00" in head:
+                issues.append("corrupt_document")
+            elif ext == ".json" and deep_verify and size < 20 * 1024 * 1024:
+                try:
+                    json.loads(file_path.read_text(encoding="utf-8", errors="strict"))
+                except Exception:
+                    issues.append("corrupt_document")
+        return issues, detected_kind, detected_ext
+
+    # 2) ARŞİV KONTROLÜ (.zip, .rar, .7z, .tar, .gz, .bz2, .xz, .dmg)
+    if kind == "archive":
+        if ext == ".zip":
+            if not head.startswith((b"PK\x03\x04", b"PK\x05\x06")):
+                issues.append("corrupt_archive")
+            elif deep_verify:
+                try:
+                    with zipfile.ZipFile(file_path, "r") as zf:
+                        if zf.testzip() is not None:
+                            issues.append("corrupt_archive")
+                except Exception:
+                    issues.append("corrupt_archive")
+        elif ext == ".rar":
+            if not head.startswith((b"Rar!\x1a\x07\x00", b"Rar!\x1a\x07\x01\x00")):
+                issues.append("corrupt_archive")
+        elif ext == ".7z":
+            if not head.startswith(b"7z\xbc\xaf\x27\x1c"):
+                issues.append("corrupt_archive")
+        elif ext in (".gz", ".tgz"):
+            if not head.startswith(b"\x1f\x8b"):
+                issues.append("corrupt_archive")
+            elif deep_verify and size < 250 * 1024 * 1024:
+                try:
+                    with gzip.open(file_path, "rb") as gf:
+                        while gf.read(131072):
+                            pass
+                except Exception:
+                    issues.append("corrupt_archive")
+        elif ext == ".tar":
+            if deep_verify:
+                try:
+                    with tarfile.open(file_path, "r:*") as tf:
+                        tf.getmembers()
+                except Exception:
+                    issues.append("corrupt_archive")
+        return issues, detected_kind, detected_ext
+
+    # 3) SES KONTROLÜ
+    if kind == "audio":
+        if deep_verify and shutil.which("ffprobe"):
+            rc, _, _ = run_cmd(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(file_path)], timeout=10)
+            if rc != 0:
+                issues.append("corrupt_header")
+        return issues, detected_kind, detected_ext
+
+    # 4) FOTOĞRAF VE VİDEO KONTROLÜ
     m_kind, m_ext = detect_magic_media(file_path)
 
-    # Bilinen temel formatlarda magic byte HİÇ eşleşmiyorsa başlık hasarlıdır!
     strict_checked_exts = {
         ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp",
         ".mp4", ".mov", ".m4v", ".3gp", ".mkv", ".avi", ".wmv", ".flv", ".heic", ".heif"
     }
     if ext in strict_checked_exts:
         if m_kind is None:
-            # SVG veya bazı özel MP4/TS varyantları hariç başlık bozuk
             issues.append("corrupt_header")
         else:
             norm_ext = ".jpg" if ext == ".jpeg" else (".tif" if ext == ".tiff" else ext)
@@ -330,7 +431,7 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
                     detected_kind = m_kind
                     detected_ext = m_ext
 
-    # MP4 / MOV dosyalarında 'moov' atomu kontrolü (ilk 256 KB ve son 512 KB içinde aranır)
+    # MP4 / MOV dosyalarında 'moov' atomu kontrolü
     if detected_kind == "video" and detected_ext in (".mp4", ".mov", ".m4v") and "corrupt_header" not in issues:
         try:
             has_moov = False
@@ -348,7 +449,6 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
         except OSError:
             pass
 
-    # Derin Doğrulama (sips / ffprobe): Başlığı sağlam görünüp içi bozuk dosyaları kesin yakalar
     if deep_verify and "corrupt_header" not in issues:
         if detected_kind == "image" and shutil.which("sips"):
             rc, out, _ = run_cmd(["sips", "-g", "pixelWidth", str(file_path)], timeout=8)
@@ -363,6 +463,23 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
                 issues.append("corrupt_video")
 
     return issues, detected_kind, detected_ext
+
+
+def get_full_system_user_paths():
+    """MacBook'taki (veya mevcut sistemdeki) tüm kullanıcı veri klasörlerini döndürür (~ / Library hariç)."""
+    home = Path.home()
+    paths = []
+    try:
+        for entry in sorted(home.iterdir(), key=lambda x: x.name.lower()):
+            if not entry.is_dir():
+                continue
+            name_low = entry.name.lower()
+            if entry.name.startswith(".") or name_low in SKIP_DIR_NAMES:
+                continue
+            paths.append(str(entry))
+    except OSError:
+        paths = [str(home)]
+    return paths or [str(home)]
 
 
 def list_quick_folders():
@@ -567,6 +684,12 @@ class ScanManager:
                 kind = "image"
             elif ext in ALL_VIDEO_EXTS:
                 kind = "video"
+            elif ext in DOCUMENT_EXTS:
+                kind = "document"
+            elif ext in ARCHIVE_EXTS:
+                kind = "archive"
+            elif ext in AUDIO_EXTS:
+                kind = "audio"
             elif ext == "" or len(ext) > 6:
                 try:
                     st_size = entry.stat(follow_symlinks=False).st_size
@@ -615,6 +738,8 @@ class ScanManager:
                         issues.append(mi)
                 if not os.access(entry_path, os.R_OK):
                     issues.append("permission_denied")
+                if not os.access(entry_path, os.W_OK):
+                    issues.append("not_writable")
 
             if kind == "video" and detected_ext in INCOMPATIBLE_VIDEO_EXTS:
                 issues.append("codec_incompatible")
@@ -627,10 +752,14 @@ class ScanManager:
             except ValueError:
                 rel_path = str(entry_path)
 
-            is_corrupt = any(x in issues for x in ("zeroed_file", "corrupt_header", "corrupt_video", "corrupt_image", "empty_file"))
-            is_hidden = any(
-                x in issues for x in ("hidden_dot", "hidden_flag", "finder_info_corrupt", "trash_or_recovered", "locked", "permission_denied")
-            )
+            is_corrupt = any(x in issues for x in (
+                "zeroed_file", "corrupt_header", "corrupt_video", "corrupt_image",
+                "corrupt_document", "corrupt_archive", "empty_file"
+            ))
+            is_hidden = any(x in issues for x in (
+                "hidden_dot", "hidden_flag", "finder_info_corrupt", "trash_or_recovered",
+                "locked", "permission_denied", "not_writable", "quarantine"
+            ))
             is_format_issue = any(
                 x in issues for x in ("codec_incompatible", "format_needs_convert", "extension_missing", "extension_mismatch")
             )
@@ -650,6 +779,8 @@ class ScanManager:
                 "is_hidden": is_hidden,
                 "is_format_issue": is_format_issue,
                 "is_problem": is_problem,
+                "verify_status": "",
+                "verify_detail": "",
             }
 
             with self.lock:
@@ -664,6 +795,9 @@ class ScanManager:
             format_count = sum(1 for i in self.items if i["is_format_issue"])
             image_count = sum(1 for i in self.items if i["kind"] == "image")
             video_count = sum(1 for i in self.items if i["kind"] == "video")
+            doc_count = sum(1 for i in self.items if i["kind"] == "document")
+            archive_count = sum(1 for i in self.items if i["kind"] == "archive")
+            audio_count = sum(1 for i in self.items if i["kind"] == "audio")
             trash_count = sum(1 for i in self.items if "trash_or_recovered" in i["issues"])
             return {
                 "scanning": self.scanning,
@@ -680,6 +814,9 @@ class ScanManager:
                 "format_count": format_count,
                 "image_count": image_count,
                 "video_count": video_count,
+                "doc_count": doc_count,
+                "archive_count": archive_count,
+                "audio_count": audio_count,
                 "trash_count": trash_count,
                 "errors_count": len(self.errors),
                 "errors": self.errors[:20],
@@ -688,6 +825,284 @@ class ScanManager:
 
 
 SCANNER = ScanManager()
+
+
+class StrictVerifyManager:
+    """
+    2. Defa Sıkı Kontrol Motoru (Double-Pass Strict Verification).
+    Şüpheli/hasarlı (veya seçilen tüm) belge, metin, arşiv, fotoğraf ve videoları
+    ikinci kez gerçek okuma / CRC-32 / çözümleme (decode) testinden geçirir.
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.running = False
+        self.cancel_requested = False
+        self.total = 0
+        self.done = 0
+        self.confirmed_ok = 0
+        self.confirmed_corrupt = 0
+        self.confirmed_inaccessible = 0
+        self.current_file = ""
+
+    def start(self, mode="problems"):
+        with SCANNER.lock:
+            if mode == "all":
+                targets = [i["id"] for i in SCANNER.items]
+            else:
+                targets = [i["id"] for i in SCANNER.items if i["is_problem"]]
+
+        with self.lock:
+            if self.running:
+                return False, "2. defa sıkı kontrol zaten çalışıyor."
+            if not targets:
+                return False, "Kontrol edilecek dosya bulunamadı."
+            self.running = True
+            self.cancel_requested = False
+            self.total = len(targets)
+            self.done = 0
+            self.confirmed_ok = 0
+            self.confirmed_corrupt = 0
+            self.confirmed_inaccessible = 0
+            self.current_file = ""
+
+        t = threading.Thread(target=self._run, args=(targets,), daemon=True)
+        t.start()
+        return True, f"{len(targets)} dosya 2. defa sıkı kontrole alındı."
+
+    def cancel(self):
+        with self.lock:
+            self.cancel_requested = True
+
+    def _strict_check_one(self, item):
+        p = Path(item["path"])
+        if not p.exists():
+            return "confirmed_corrupt", "Dosya artık mevcut değil."
+        if not os.access(p, os.R_OK):
+            return "confirmed_inaccessible", "Okuma izni yok — 'Erişilebilir Yap' ile açılabilir."
+
+        size = item.get("size", 0)
+        if size == 0:
+            return "confirmed_corrupt", "0 bayt (boş dosya)."
+
+        # 1) Fiziksel tam okuma testi (disk I/O bad-sector kontrolü — ilk/son + 50 MB'a kadar tam okuma)
+        try:
+            with open(p, "rb") as f:
+                first = f.read(8192)
+                if first == b"\x00" * len(first):
+                    return "confirmed_corrupt", "Dosya başı tamamen sıfırlanmış (0x00)."
+                if size <= 50 * 1024 * 1024:
+                    while f.read(262144):
+                        pass
+                else:
+                    f.seek(size // 2)
+                    f.read(65536)
+                    f.seek(max(0, size - 65536))
+                    f.read(65536)
+        except OSError as e:
+            return "confirmed_corrupt", f"Disk okuma (I/O) hatası: {e}"
+
+        kind = item["kind"]
+        ext = item["ext"].lower()
+
+        # 2) Türe özel sıkı bütünlük testi
+        if kind == "archive" or ext in ZIP_BASED_DOCS:
+            if ext == ".zip" or ext in ZIP_BASED_DOCS:
+                try:
+                    with zipfile.ZipFile(p, "r") as zf:
+                        bad = zf.testzip()
+                        if bad is not None:
+                            return "confirmed_corrupt", f"ZIP/Belge CRC bütünlük hatası: {bad}"
+                except Exception as e:
+                    return "confirmed_corrupt", f"Arşiv/Belge açılamadı: {e}"
+            elif ext in (".tar", ".tgz"):
+                try:
+                    with tarfile.open(p, "r:*") as tf:
+                        tf.getmembers()
+                except Exception as e:
+                    return "confirmed_corrupt", f"TAR arşivi bozuk: {e}"
+            elif ext == ".gz":
+                try:
+                    with gzip.open(p, "rb") as gf:
+                        while gf.read(262144):
+                            pass
+                except Exception as e:
+                    return "confirmed_corrupt", f"GZ arşivi bozuk: {e}"
+            elif ext in (".7z", ".rar"):
+                if shutil.which("7z"):
+                    rc, _, err = run_cmd(["7z", "t", str(p)], timeout=60)
+                    if rc != 0:
+                        return "confirmed_corrupt", f"7z bütünlük testi başarısız: {err.decode('utf-8', errors='ignore')[-100:]}"
+
+        elif kind == "document":
+            if ext == ".pdf":
+                try:
+                    with open(p, "rb") as f:
+                        h = f.read(1024)
+                        f.seek(max(0, size - 4096))
+                        t = f.read(4096)
+                    if not h.lstrip().startswith(b"%PDF-") or b"%%EOF" not in t:
+                        return "confirmed_corrupt", "PDF başlık (%PDF-) veya bitiş (%%EOF) eksik."
+                except OSError as e:
+                    return "confirmed_corrupt", f"PDF okunamadı: {e}"
+            elif ext in (".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".yml", ".yaml", ".log"):
+                try:
+                    raw = p.read_bytes() if size < 20 * 1024 * 1024 else first
+                    if b"\x00" in raw:
+                        return "confirmed_corrupt", "Metin dosyasında bozuk sıfır bayt (NUL) tespit edildi."
+                    if ext == ".json" and size < 20 * 1024 * 1024:
+                        json.loads(raw.decode("utf-8"))
+                except Exception as e:
+                    return "confirmed_corrupt", f"Metin/JSON bozuk: {e}"
+
+        elif kind == "image":
+            if shutil.which("sips"):
+                rc, out, _ = run_cmd(["sips", "-g", "pixelWidth", str(p)], timeout=10)
+                if rc != 0 or b"pixelWidth" not in out:
+                    return "confirmed_corrupt", "macOS sips bu fotoğrafı okuyamadı (hasarlı)."
+            elif shutil.which("ffmpeg"):
+                rc, _, _ = run_cmd(["ffmpeg", "-v", "error", "-i", str(p), "-f", "null", "-"], timeout=15)
+                if rc != 0:
+                    return "confirmed_corrupt", "ffmpeg fotoğrafı çözümleyemedi (hasarlı)."
+
+        elif kind == "video":
+            if shutil.which("ffmpeg"):
+                # İlk 3 saniyeyi gerçek decode ederek test et
+                rc, _, err = run_cmd(["ffmpeg", "-v", "error", "-i", str(p), "-t", "3", "-f", "null", "-"], timeout=25)
+                if rc != 0:
+                    return "confirmed_corrupt", f"Video çözümleme hatası: {err.decode('utf-8', errors='ignore')[-120:].strip()}"
+            elif shutil.which("ffprobe"):
+                rc, _, _ = run_cmd(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(p)], timeout=15)
+                if rc != 0:
+                    return "confirmed_corrupt", "ffprobe videoyu okuyamadı (hasarlı)."
+            elif "corrupt_video" in item["issues"] or "corrupt_header" in item["issues"]:
+                return "confirmed_corrupt", "Video başlığı veya moov bloğu hasarlı."
+
+        # İçerik sağlam! Peki izin / gizlilik / yazılabilirlik sorunu var mı?
+        if item["is_hidden"] or "not_writable" in item["issues"] or "locked" in item["issues"]:
+            return "confirmed_inaccessible", "İçerik sağlam ama gizli/kilitli/salt-okunur — 'Erişilebilir Yap' ile açılır."
+
+        return "confirmed_ok", "2. sıkı kontrolde sağlam ve açılabilir doğrulandı."
+
+    def _run(self, target_ids):
+        try:
+            for fid in target_ids:
+                if self.cancel_requested:
+                    break
+                item = SCANNER.items_by_id.get(fid)
+                if not item:
+                    with self.lock:
+                        self.done += 1
+                    continue
+                with self.lock:
+                    self.current_file = item["name"]
+
+                v_status, v_detail = self._strict_check_one(item)
+                with SCANNER.lock:
+                    item["verify_status"] = v_status
+                    item["verify_detail"] = v_detail
+                    if v_status == "confirmed_corrupt":
+                        item["is_corrupt"] = True
+                        item["is_problem"] = True
+                    elif v_status == "confirmed_ok":
+                        # 2. sıkı kontrolde tamamen sağlam çıktıysa yanlış pozitif hasar bayrağını temizle
+                        item["issues"] = [x for x in item["issues"] if x not in ("corrupt_header", "corrupt_video", "corrupt_image", "corrupt_document", "corrupt_archive")]
+                        item["is_corrupt"] = False
+                        item["is_problem"] = item["is_hidden"] or item["is_format_issue"]
+
+                with self.lock:
+                    if v_status == "confirmed_ok":
+                        self.confirmed_ok += 1
+                    elif v_status == "confirmed_corrupt":
+                        self.confirmed_corrupt += 1
+                    else:
+                        self.confirmed_inaccessible += 1
+                    self.done += 1
+        finally:
+            with self.lock:
+                self.running = False
+                self.current_file = ""
+
+    def status(self):
+        with self.lock:
+            return {
+                "running": self.running,
+                "total": self.total,
+                "done": self.done,
+                "confirmed_ok": self.confirmed_ok,
+                "confirmed_corrupt": self.confirmed_corrupt,
+                "confirmed_inaccessible": self.confirmed_inaccessible,
+                "current_file": self.current_file,
+            }
+
+
+VERIFIER = StrictVerifyManager()
+
+
+def make_items_accessible(item_ids):
+    """
+    Tüm belge, arşiv, fotoğraf ve videoları okunabilir + kayıt edilebilir (yazılabilir)
+    ve Finder'da görünür/erişilebilir hale getirir.
+    """
+    results = {"fixed": 0, "failed": 0, "messages": []}
+    fixed_dirs = set()
+
+    for fid in item_ids:
+        item = SCANNER.items_by_id.get(fid)
+        if not item:
+            continue
+        p = Path(item["path"])
+        if not p.exists():
+            results["failed"] += 1
+            continue
+
+        # Üst klasörlerin erişilebilir (nohidden, nouchg, u+rwx) olduğundan emin ol
+        parent = p.parent
+        if str(parent) not in fixed_dirs:
+            fixed_dirs.add(str(parent))
+            if IS_MAC:
+                run_cmd(["chflags", "nohidden,nouchg", str(parent)], timeout=5)
+                try:
+                    os.chmod(parent, os.stat(parent).st_mode | stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR)
+                except OSError:
+                    pass
+
+        ok = True
+        if IS_MAC:
+            rc1, _, err1 = run_cmd(["chflags", "nohidden,nouchg", str(p)], timeout=5)
+            run_cmd(["xattr", "-d", "com.apple.FinderInfo", str(p)], timeout=5)
+            run_cmd(["xattr", "-d", "com.apple.quarantine", str(p)], timeout=5)
+            try:
+                os.chmod(p, os.stat(p).st_mode | stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH)
+            except OSError as e:
+                ok = False
+                results["messages"].append(f"{p.name}: İzin değiştirilemedi ({e})")
+            if rc1 != 0:
+                err_txt = err1.decode("utf-8", errors="ignore").strip()
+                if "Read-only" in err_txt:
+                    ok = False
+                    results["messages"].append(f"{p.name}: Salt-okunur disk.")
+        else:
+            try:
+                os.chmod(p, os.stat(p).st_mode | stat.S_IREAD | stat.S_IWRITE)
+            except OSError:
+                ok = False
+
+        if ok:
+            results["fixed"] += 1
+            item["issues"] = [
+                x for x in item["issues"]
+                if x not in ("hidden_flag", "finder_info_corrupt", "locked", "quarantine", "not_writable", "permission_denied")
+            ]
+            item["is_hidden"] = any(x in item["issues"] for x in ("hidden_dot", "trash_or_recovered"))
+            item["is_problem"] = item["is_corrupt"] or item["is_hidden"] or item["is_format_issue"]
+            if item.get("verify_status") == "confirmed_inaccessible":
+                item["verify_status"] = "confirmed_ok"
+                item["verify_detail"] = "Erişilebilir ve yazılabilir yapıldı."
+        else:
+            results["failed"] += 1
+
+    return results
 
 
 class ExtractManager:
@@ -1278,6 +1693,9 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/scan/status":
             return self._send_json(SCANNER.status())
 
+        if path == "/api/verify/status":
+            return self._send_json(VERIFIER.status())
+
         if path == "/api/extract/status":
             return self._send_json(EXTRACTOR.status())
 
@@ -1302,6 +1720,12 @@ class AppHandler(BaseHTTPRequestHandler):
                 items = [i for i in items if i["kind"] == "image"]
             elif flt == "video":
                 items = [i for i in items if i["kind"] == "video"]
+            elif flt == "document":
+                items = [i for i in items if i["kind"] == "document"]
+            elif flt == "archive":
+                items = [i for i in items if i["kind"] == "archive"]
+            elif flt == "audio":
+                items = [i for i in items if i["kind"] == "audio"]
             elif flt == "trash":
                 items = [i for i in items if "trash_or_recovered" in i["issues"]]
 
@@ -1352,13 +1776,37 @@ class AppHandler(BaseHTTPRequestHandler):
             return self._send_json({"ok": True, "paths": picked})
 
         if path == "/api/scan/start":
-            paths = body.get("paths")
-            if not paths:
-                single = body.get("path", "").strip()
-                paths = [single] if single else []
+            if body.get("full_system"):
+                paths = get_full_system_user_paths()
+            else:
+                paths = body.get("paths")
+                if not paths:
+                    single = body.get("path", "").strip()
+                    paths = [single] if single else []
             deep_verify = bool(body.get("deep_verify", False))
             ok, msg = SCANNER.start_scan(paths, deep_verify=deep_verify)
+            return self._send_json({"ok": ok, "message": msg, "paths": paths}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/verify/start":
+            mode = body.get("mode", "problems")  # problems | all
+            ok, msg = VERIFIER.start(mode=mode)
             return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/verify/cancel":
+            VERIFIER.cancel()
+            return self._send_json({"ok": True})
+
+        if path == "/api/make-accessible":
+            ids = body.get("ids", [])
+            if body.get("all_items"):
+                with SCANNER.lock:
+                    ids = [i["id"] for i in SCANNER.items if i["is_hidden"] or "not_writable" in i["issues"] or "locked" in i["issues"] or "quarantine" in i["issues"] or "permission_denied" in i["issues"]]
+                # Hiç işaretli yoksa tüm tarananları garanti erişilebilir yap
+                if not ids:
+                    with SCANNER.lock:
+                        ids = [i["id"] for i in SCANNER.items]
+            res = make_items_accessible(ids)
+            return self._send_json(res)
 
         if path == "/api/scan/cancel":
             SCANNER.cancel()
