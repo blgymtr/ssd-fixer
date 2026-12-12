@@ -288,14 +288,155 @@ def inspect_mac_attributes(file_path: Path, st_res):
     return issues
 
 
+def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep_verify: bool = False):
+    """
+    Fotoğraf ve videoların gerçekten açılabilir olup olmadığını kontrol eder.
+    Döndürür: (issues_list, detected_kind, detected_ext)
+    """
+    issues = []
+    detected_kind = kind
+    detected_ext = ext
+
+    if size == 0:
+        return ["empty_file"], detected_kind, detected_ext
+
+    try:
+        with open(file_path, "rb") as f:
+            head = f.read(64)
+            # Dosyanın tamamı veya başı sıfır bayt mı? (exFAT kopma hasarı!)
+            if head == b"\x00" * len(head):
+                return ["corrupt_header"], detected_kind, detected_ext
+    except OSError:
+        return ["permission_denied"], detected_kind, detected_ext
+
+    m_kind, m_ext = detect_magic_media(file_path)
+
+    # Bilinen temel formatlarda magic byte HİÇ eşleşmiyorsa başlık hasarlıdır!
+    strict_checked_exts = {
+        ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp",
+        ".mp4", ".mov", ".m4v", ".3gp", ".mkv", ".avi", ".wmv", ".flv", ".heic", ".heif"
+    }
+    if ext in strict_checked_exts:
+        if m_kind is None:
+            # SVG veya bazı özel MP4/TS varyantları hariç başlık bozuk
+            issues.append("corrupt_header")
+        else:
+            norm_ext = ".jpg" if ext == ".jpeg" else (".tif" if ext == ".tiff" else ext)
+            norm_m = ".jpg" if m_ext == ".jpeg" else m_ext
+            iso_family = {".mp4", ".mov", ".m4v", ".3gp"}
+            if not (norm_ext in iso_family and norm_m in iso_family):
+                if norm_ext != norm_m:
+                    issues.append("extension_mismatch")
+                    detected_kind = m_kind
+                    detected_ext = m_ext
+
+    # MP4 / MOV dosyalarında 'moov' atomu kontrolü (ilk 256 KB ve son 512 KB içinde aranır)
+    if detected_kind == "video" and detected_ext in (".mp4", ".mov", ".m4v") and "corrupt_header" not in issues:
+        try:
+            has_moov = False
+            with open(file_path, "rb") as f:
+                chunk_start = f.read(min(size, 262144))
+                if b"moov" in chunk_start:
+                    has_moov = True
+                elif size > 262144:
+                    f.seek(max(0, size - 524288))
+                    chunk_end = f.read(524288)
+                    if b"moov" in chunk_end:
+                        has_moov = True
+            if not has_moov and size > 1024:
+                issues.append("corrupt_video")
+        except OSError:
+            pass
+
+    # Derin Doğrulama (sips / ffprobe): Başlığı sağlam görünüp içi bozuk dosyaları kesin yakalar
+    if deep_verify and "corrupt_header" not in issues:
+        if detected_kind == "image" and shutil.which("sips"):
+            rc, out, _ = run_cmd(["sips", "-g", "pixelWidth", str(file_path)], timeout=8)
+            if rc != 0 or b"pixelWidth" not in out:
+                issues.append("corrupt_image")
+        elif detected_kind == "video" and shutil.which("ffprobe"):
+            rc, _, _ = run_cmd(
+                ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(file_path)],
+                timeout=12,
+            )
+            if rc != 0:
+                issues.append("corrupt_video")
+
+    return issues, detected_kind, detected_ext
+
+
+def list_quick_folders():
+    """Masaüstündeki klasörleri ve sık kullanılan kullanıcı klasörlerini listeler."""
+    folders = []
+    home = Path.home()
+    desktop = home / "Desktop"
+
+    if desktop.exists() and desktop.is_dir():
+        try:
+            for entry in sorted(desktop.iterdir(), key=lambda x: x.name.lower()):
+                if entry.is_dir() and not entry.name.startswith("."):
+                    # Kendi kurtarma klasörümüzü ayırt edelim
+                    folders.append({
+                        "name": entry.name,
+                        "path": str(entry),
+                        "group": "Masaüstü",
+                    })
+        except OSError:
+            pass
+
+    for label, sub in [("Masaüstü (Tümü)", "Desktop"), ("Resimler", "Pictures"), ("Filmler", "Movies"), ("İndirilenler", "Downloads")]:
+        p = home / sub
+        if p.exists() and p.is_dir():
+            folders.append({
+                "name": label,
+                "path": str(p),
+                "group": "Kısayollar",
+            })
+    return folders
+
+
+def pick_folders_native():
+    """macOS'ta yerel Finder klasör seçicisini açar (çoklu seçim destekli)."""
+    if IS_MAC:
+        script = (
+            'try\n'
+            '  set chosen to choose folder with prompt "Taranacak fotoğraf/video klasörlerini seçin (Command ile birden fazla seçebilirsiniz):" with multiple selections allowed\n'
+            '  set out to ""\n'
+            '  repeat with f in chosen\n'
+            '    set out to out & POSIX path of f & linefeed\n'
+            '  end repeat\n'
+            '  return out\n'
+            'on error\n'
+            '  return ""\n'
+            'end try'
+        )
+        rc, out, _ = run_cmd(["osascript", "-e", script], timeout=120)
+        if rc == 0 and out:
+            paths = [line.strip().rstrip("/") for line in out.decode("utf-8", errors="ignore").splitlines() if line.strip()]
+            return paths
+    elif IS_WIN:
+        ps = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$d = New-Object System.Windows.Forms.FolderBrowserDialog; "
+            "if ($d.ShowDialog() -eq 'OK') { Write-Output $d.SelectedPath }"
+        )
+        rc, out, _ = run_cmd(["powershell", "-NoProfile", "-Command", ps], timeout=120)
+        if rc == 0 and out:
+            p = out.decode("utf-8", errors="ignore").strip()
+            return [p] if p else []
+    return []
+
+
 class ScanManager:
-    """Arka planda SSD taramasını yönetir ve sonuçları bellekte tutar."""
+    """Arka planda SSD veya seçili klasör(ler) taramasını yönetir ve sonuçları bellekte tutar."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.scanning = False
         self.cancel_requested = False
         self.target_path = ""
+        self.target_paths = []
+        self.deep_verify = False
         self.scanned_files = 0
         self.scanned_dirs = 0
         self.appledouble_skipped = 0
@@ -306,16 +447,28 @@ class ScanManager:
         self.finished_at = 0.0
         self.current_dir = ""
 
-    def start_scan(self, target_path: str):
+    def start_scan(self, target_paths, deep_verify=False):
+        if isinstance(target_paths, str):
+            target_paths = [target_paths]
+        clean_paths = []
+        for tp in target_paths:
+            tp = str(tp).strip()
+            if not tp:
+                continue
+            p = Path(tp).expanduser()
+            if p.exists() and p.is_dir():
+                clean_paths.append(p)
+
         with self.lock:
             if self.scanning:
                 return False, "Zaten devam eden bir tarama var."
-            p = Path(target_path)
-            if not p.exists() or not p.is_dir():
-                return False, f"Klasör veya SSD bulunamadı: {target_path}"
+            if not clean_paths:
+                return False, "Geçerli bir SSD veya klasör bulunamadı."
             self.scanning = True
             self.cancel_requested = False
-            self.target_path = str(p)
+            self.target_paths = [str(p) for p in clean_paths]
+            self.target_path = self.target_paths[0]
+            self.deep_verify = bool(deep_verify)
             self.scanned_files = 0
             self.scanned_dirs = 0
             self.appledouble_skipped = 0
@@ -324,19 +477,22 @@ class ScanManager:
             self.items_by_id = {}
             self.started_at = time.time()
             self.finished_at = 0.0
-            self.current_dir = str(p)
+            self.current_dir = self.target_paths[0]
 
-        t = threading.Thread(target=self._run_scan, args=(p,), daemon=True)
+        t = threading.Thread(target=self._run_scan, args=(clean_paths, bool(deep_verify)), daemon=True)
         t.start()
-        return True, "Tarama başlatıldı."
+        return True, f"{len(clean_paths)} konum taranıyor."
 
     def cancel(self):
         with self.lock:
             self.cancel_requested = True
 
-    def _run_scan(self, root_path: Path):
+    def _run_scan(self, root_paths, deep_verify: bool):
         try:
-            self._walk_dir(root_path, parent_hidden_dot=False, parent_hidden_flag=False, in_recovery=False)
+            for rp in root_paths:
+                if self.cancel_requested:
+                    break
+                self._walk_dir(rp, rp, parent_hidden_dot=False, parent_hidden_flag=False, in_recovery=False, deep_verify=deep_verify)
         except Exception as e:
             with self.lock:
                 self.errors.append(str(e))
@@ -345,7 +501,7 @@ class ScanManager:
                 self.scanning = False
                 self.finished_at = time.time()
 
-    def _walk_dir(self, current: Path, parent_hidden_dot: bool, parent_hidden_flag: bool, in_recovery: bool):
+    def _walk_dir(self, root_path: Path, current: Path, parent_hidden_dot: bool, parent_hidden_flag: bool, in_recovery: bool, deep_verify: bool):
         if self.cancel_requested:
             return
         with self.lock:
@@ -395,7 +551,7 @@ class ScanManager:
                             dir_flag = True
                     except OSError:
                         pass
-                self._walk_dir(entry_path, dir_dot, dir_flag, dir_rec)
+                self._walk_dir(root_path, entry_path, dir_dot, dir_flag, dir_rec, deep_verify)
                 continue
 
             # Dosya işleme
@@ -412,7 +568,6 @@ class ScanManager:
             elif ext in ALL_VIDEO_EXTS:
                 kind = "video"
             elif ext == "" or len(ext) > 6:
-                # Uzantısız veya tuhaf uzantılı dosyada magic-byte kontrolü yap
                 try:
                     st_size = entry.stat(follow_symlinks=False).st_size
                 except OSError:
@@ -427,21 +582,6 @@ class ScanManager:
             if not kind:
                 continue
 
-            # Uzantısı bilinse bile gerçek dosya başlığı (magic bytes) uyuşmuyor mu kontrol et
-            # (Örn: .jpg yazılıp içi .webp/.heic olan veya .mp4 yazılıp içi .mkv/.avi olan açılmayan dosyalar)
-            if "extension_missing" not in issues:
-                m_kind, m_ext = detect_magic_media(entry_path)
-                if m_kind and m_ext:
-                    norm_ext = ".jpg" if ext == ".jpeg" else (".tif" if ext == ".tiff" else ext)
-                    norm_m = ".jpg" if m_ext == ".jpeg" else m_ext
-                    # MP4/MOV/M4V aynı ISO container ailesindedir, bunu uyumsuzluk sayma
-                    iso_family = {".mp4", ".mov", ".m4v", ".3gp"}
-                    if not (norm_ext in iso_family and norm_m in iso_family):
-                        if norm_ext != norm_m:
-                            issues.append("extension_mismatch")
-                            detected_ext = m_ext
-                            kind = m_kind
-
             try:
                 st = entry.stat(follow_symlinks=False)
                 size = st.st_size
@@ -452,8 +592,13 @@ class ScanManager:
                 st = None
                 issues.append("permission_denied")
 
-            # Sıfır baytlık bozuk/boş dosyaları işaretle
-            if size == 0:
+            # Gerçek hasar ve açılabilirlik kontrolü
+            if "extension_missing" not in issues and "permission_denied" not in issues:
+                int_issues, kind, detected_ext = inspect_file_integrity(entry_path, kind, ext, size, deep_verify=deep_verify)
+                for ii in int_issues:
+                    if ii not in issues:
+                        issues.append(ii)
+            elif size == 0 and "empty_file" not in issues:
                 issues.append("empty_file")
 
             if parent_hidden_dot or name.startswith("."):
@@ -477,19 +622,19 @@ class ScanManager:
                 issues.append("format_needs_convert")
 
             file_id = hashlib.sha1(str(entry_path).encode("utf-8", errors="surrogateescape")).hexdigest()[:16]
-            rel_path = ""
             try:
-                rel_path = str(entry_path.relative_to(self.target_path))
+                rel_path = f"{root_path.name}/{entry_path.relative_to(root_path)}"
             except ValueError:
                 rel_path = str(entry_path)
 
+            is_corrupt = any(x in issues for x in ("corrupt_header", "corrupt_video", "corrupt_image", "empty_file"))
             is_hidden = any(
                 x in issues for x in ("hidden_dot", "hidden_flag", "finder_info_corrupt", "trash_or_recovered", "locked", "permission_denied")
             )
             is_format_issue = any(
                 x in issues for x in ("codec_incompatible", "format_needs_convert", "extension_missing", "extension_mismatch")
             )
-            is_problem = is_hidden or is_format_issue or ("empty_file" in issues)
+            is_problem = is_corrupt or is_hidden or is_format_issue
 
             item = {
                 "id": file_id,
@@ -501,6 +646,7 @@ class ScanManager:
                 "size": size,
                 "mtime": int(mtime),
                 "issues": issues,
+                "is_corrupt": is_corrupt,
                 "is_hidden": is_hidden,
                 "is_format_issue": is_format_issue,
                 "is_problem": is_problem,
@@ -513,6 +659,7 @@ class ScanManager:
     def status(self):
         with self.lock:
             problem_count = sum(1 for i in self.items if i["is_problem"])
+            corrupt_count = sum(1 for i in self.items if i["is_corrupt"])
             hidden_count = sum(1 for i in self.items if i["is_hidden"])
             format_count = sum(1 for i in self.items if i["is_format_issue"])
             image_count = sum(1 for i in self.items if i["kind"] == "image")
@@ -521,12 +668,14 @@ class ScanManager:
             return {
                 "scanning": self.scanning,
                 "target_path": self.target_path,
+                "target_paths": self.target_paths,
                 "current_dir": self.current_dir,
                 "scanned_files": self.scanned_files,
                 "scanned_dirs": self.scanned_dirs,
                 "appledouble_skipped": self.appledouble_skipped,
                 "total_media": len(self.items),
                 "problem_count": problem_count,
+                "corrupt_count": corrupt_count,
                 "hidden_count": hidden_count,
                 "format_count": format_count,
                 "image_count": image_count,
@@ -1113,7 +1262,11 @@ class AppHandler(BaseHTTPRequestHandler):
             return self._serve_static(path[4:])
 
         if path == "/api/disks":
-            return self._send_json({"disks": list_external_disks(), "tools": check_available_tools()})
+            return self._send_json({
+                "disks": list_external_disks(),
+                "quick_folders": list_quick_folders(),
+                "tools": check_available_tools(),
+            })
 
         if path == "/api/scan/status":
             return self._send_json(SCANNER.status())
@@ -1132,6 +1285,8 @@ class AppHandler(BaseHTTPRequestHandler):
 
             if flt == "problem":
                 items = [i for i in items if i["is_problem"]]
+            elif flt == "corrupt":
+                items = [i for i in items if i["is_corrupt"]]
             elif flt == "hidden":
                 items = [i for i in items if i["is_hidden"]]
             elif flt == "format":
@@ -1185,9 +1340,17 @@ class AppHandler(BaseHTTPRequestHandler):
         except Exception:
             return self._send_json({"error": "Geçersiz JSON"}, HTTPStatus.BAD_REQUEST)
 
+        if path == "/api/pick-folder":
+            picked = pick_folders_native()
+            return self._send_json({"ok": True, "paths": picked})
+
         if path == "/api/scan/start":
-            target = body.get("path", "").strip()
-            ok, msg = SCANNER.start_scan(target)
+            paths = body.get("paths")
+            if not paths:
+                single = body.get("path", "").strip()
+                paths = [single] if single else []
+            deep_verify = bool(body.get("deep_verify", False))
+            ok, msg = SCANNER.start_scan(paths, deep_verify=deep_verify)
             return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
 
         if path == "/api/scan/cancel":

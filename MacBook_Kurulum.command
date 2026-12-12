@@ -17,7 +17,12 @@ if [ ! -d "$APP_SRC" ]; then
   exit 1
 fi
 
-echo "1/3) Uygulama izinleri ayarlanıyor..."
+echo "1/3) Eski oturum kapatılıyor ve uygulama izinleri ayarlanıyor..."
+if [ -f "/tmp/ssd_medya_kurtarici.pid" ]; then
+  OLD_PID="$(cat /tmp/ssd_medya_kurtarici.pid 2>/dev/null)"
+  [ -n "$OLD_PID" ] && kill "$OLD_PID" 2>/dev/null || true
+  rm -f /tmp/ssd_medya_kurtarici.pid
+fi
 chmod +x "$APP_SRC/Contents/MacOS/SSDMedyaKurtarici"
 chmod +x "$SCRIPT_DIR/Baslat_Mac.command" 2>/dev/null || true
 xattr -cr "$APP_SRC" 2>/dev/null || true

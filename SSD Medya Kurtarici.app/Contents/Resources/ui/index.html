@@ -149,6 +149,58 @@
       padding: 7px 9px;
     }
 
+    .folder-chips {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .folder-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 12px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 550;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+    .folder-chip:hover { border-color: var(--accent); }
+    .folder-chip.selected {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: var(--accent);
+      color: #bfdbfe;
+    }
+    .selected-targets {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .target-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(16, 185, 129, 0.16);
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      color: #6ee7b7;
+      font-size: 12px;
+    }
+    .target-tag button {
+      background: none;
+      border: none;
+      color: #fca5a5;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+    }
+
     .pill {
       display: inline-flex;
       align-items: center;
@@ -516,18 +568,35 @@
 </header>
 
 <div class="container">
-  <!-- 1. SSD Seçimi -->
+  <!-- 1. SSD ve Klasör Seçimi -->
   <div class="card">
     <div class="section-title">
-      <span>1. Harici SSD veya Klasör Seçin</span>
+      <span>1. Taranacak SSD ve/veya Klasörleri Seçin (Birden Fazla Seçebilirsiniz)</span>
       <span id="toolsStatus" class="pill">Araçlar kontrol ediliyor...</span>
     </div>
 
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">💿 Harici SSD'ler (tıklayıp ekleyin/çıkarın):</div>
     <div id="diskGrid" class="disk-grid"></div>
 
-    <div class="path-row">
-      <input type="text" id="targetPath" placeholder="SSD yolu (örn: /Volumes/BenimSSD) veya klasör yolu..." />
-      <button class="btn btn-primary" id="btnScan" onclick="startScan()">🔍 Derin Tarama Başlat</button>
+    <div style="font-size:12px;color:var(--muted);margin:10px 0 8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+      <span>🖥️ Masaüstü Klasörleri &amp; Kısayollar (tıklayıp seçin):</span>
+      <button class="btn btn-sm" onclick="pickFoldersFinder()">📁 Finder'dan Klasör Seç...</button>
+    </div>
+    <div id="quickFolders" class="folder-chips"></div>
+
+    <div id="selectedTargetsWrap" style="display:none;margin-bottom:8px;">
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">✅ Seçili Taranacak Konumlar:</div>
+      <div id="selectedTargets" class="selected-targets"></div>
+    </div>
+
+    <div class="path-row" style="align-items:center;">
+      <input type="text" id="targetPath" placeholder="Manuel klasör yolu ekleyip Enter'a basın (örn: /Users/.../Desktop/Klasor1)" onkeydown="if(event.key==='Enter') addManualPath()" />
+      <button class="btn" onclick="addManualPath()">➕ Ekle</button>
+      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#fcd34d;cursor:pointer;user-select:none;">
+        <input type="checkbox" id="deepVerify" checked style="width:16px;height:16px;accent-color:var(--accent);" />
+        🔬 Derin Hasar Kontrolü (sips / ffprobe)
+      </label>
+      <button class="btn btn-primary" id="btnScan" onclick="startScan()">🔍 Seçilileri Tara</button>
       <button class="btn btn-danger" id="btnCancel" onclick="cancelScan()" style="display:none;">⏹ Durdur</button>
     </div>
     <div id="toolsNote" class="tools-note"></div>
@@ -546,7 +615,11 @@
   <div class="stats-bar" id="statsBar" style="display:none;">
     <div class="stat-box" style="border-color:rgba(245,158,11,0.5);">
       <div class="stat-val" style="color:#fcd34d;" id="stProblem">0</div>
-      <div class="stat-lbl">⚠️ Açılmayan &amp; Görünmeyen</div>
+      <div class="stat-lbl">⚠️ Açılmayan &amp; Sorunlu</div>
+    </div>
+    <div class="stat-box" style="border-color:rgba(239,68,68,0.5);">
+      <div class="stat-val" style="color:#fca5a5;" id="stCorrupt">0</div>
+      <div class="stat-lbl">💥 Hasarlı / Bozuk</div>
     </div>
     <div class="stat-box">
       <div class="stat-val" id="stTotal">0</div>
@@ -608,7 +681,8 @@
   <div id="resultsSection" style="display:none;">
     <div class="toolbar">
       <div class="tabs" id="filterTabs">
-        <button class="tab active" data-filter="problem" onclick="setFilter('problem')">⚠️ Açılmayan &amp; Görünmeyenler</button>
+        <button class="tab active" data-filter="problem" onclick="setFilter('problem')">⚠️ Açılmayan &amp; Sorunlular</button>
+        <button class="tab" data-filter="corrupt" onclick="setFilter('corrupt')">💥 Hasarlı / Bozuklar</button>
         <button class="tab" data-filter="hidden" onclick="setFilter('hidden')">🙈 Sadece Gizliler</button>
         <button class="tab" data-filter="format" onclick="setFilter('format')">🎬 Format / Uzantı Sorunlular</button>
         <button class="tab" data-filter="all" onclick="setFilter('all')">Tümü</button>
@@ -670,11 +744,17 @@
     format_needs_convert: { text: "RAW / HEIC / Özel format", cls: "pill-purple" },
     extension_missing: { text: "Uzantısı eksik", cls: "pill-danger" },
     extension_mismatch: { text: "Yanlış uzantı (Açılmıyor)", cls: "pill-danger" },
+    corrupt_header: { text: "💥 Başlığı Hasarlı / Bozuk", cls: "pill-danger" },
+    corrupt_video: { text: "💥 Hasarlı Video (moov/codec)", cls: "pill-danger" },
+    corrupt_image: { text: "💥 Hasarlı Fotoğraf", cls: "pill-danger" },
     trash_or_recovered: { text: "Çöp / Kurtarma klasörü", cls: "pill-warn" },
     empty_file: { text: "0 Bayt (Boş/Bozuk)", cls: "pill-danger" },
   };
 
   let appTools = {};
+  let selectedTargets = new Set();
+  let lastDisks = [];
+  let lastQuickFolders = [];
   let currentFilter = "problem";
   let currentItems = [];
   let totalFiltered = 0;
@@ -735,44 +815,102 @@
       toolsNote.innerHTML = "✅ <strong>ffmpeg hazır:</strong> Tüm video formatları (MKV, AVI, WMV, MTS vb.) için küçük resim ve tek tıkla MP4 dönüştürme aktif.";
     }
 
-    const grid = document.getElementById("diskGrid");
-    grid.innerHTML = "";
-    const disks = data.disks || [];
-    if (!disks.length) {
-      grid.innerHTML = `<div style="color:var(--muted);font-size:13px;">Harici SSD algılanmadı. SSD'yi takıp 'Diskleri Yenile'ye basın veya aşağıya klasör yolunu yazın.</div>`;
-      return;
+    lastDisks = data.disks || [];
+    lastQuickFolders = data.quick_folders || [];
+
+    // İlk açılışta hiçbir şey seçili değilse ilk harici SSD'yi seç
+    if (selectedTargets.size === 0 && lastDisks.length > 0) {
+      selectedTargets.add(lastDisks[0].path);
     }
 
-    disks.forEach((d, idx) => {
-      const card = document.createElement("div");
-      card.className = "disk-card" + (idx === 0 ? " selected" : "");
-      card.onclick = () => {
-        document.querySelectorAll(".disk-card").forEach(c => c.classList.remove("selected"));
-        card.classList.add("selected");
-        document.getElementById("targetPath").value = d.path;
-      };
-      if (idx === 0 && !document.getElementById("targetPath").value) {
-        document.getElementById("targetPath").value = d.path;
-      }
+    renderDisksAndFolders();
+  }
 
-      const rwBadge = d.writable
-        ? `<span class="pill pill-green">Yazılabilir</span>`
-        : `<span class="pill pill-danger">Salt-Okunur</span>`;
+  function toggleTargetPath(path) {
+    if (selectedTargets.has(path)) selectedTargets.delete(path);
+    else selectedTargets.add(path);
+    renderDisksAndFolders();
+  }
 
-      const warns = (d.warnings || []).map(w => `<div class="disk-warn">⚠️ ${w}</div>`).join("");
-      card.innerHTML = `
-        <div class="disk-head">
-          <div class="disk-name">💿 ${escapeHtml(d.name)}</div>
-          ${rwBadge}
-        </div>
-        <div class="disk-meta">
-          <span>Format: <strong>${escapeHtml(d.filesystem)}</strong></span>
-          ${d.total_gb ? `<span>Boş: ${d.free_gb} / ${d.total_gb} GB</span>` : ""}
-        </div>
-        <div style="font-size:11px;color:var(--muted);margin-top:4px;">${escapeHtml(d.path)}</div>
-        ${warns}
-      `;
-      grid.appendChild(card);
+  function addManualPath() {
+    const inp = document.getElementById("targetPath");
+    const val = inp.value.trim();
+    if (!val) return;
+    selectedTargets.add(val);
+    inp.value = "";
+    renderDisksAndFolders();
+  }
+
+  async function pickFoldersFinder() {
+    showToast("📁 Finder klasör seçici açılıyor...");
+    const res = await api("/api/pick-folder", { method: "POST", body: "{}" });
+    const paths = res.paths || [];
+    if (paths.length) {
+      paths.forEach(p => selectedTargets.add(p));
+      renderDisksAndFolders();
+      showToast(`✅ ${paths.length} klasör tarama listesine eklendi!`);
+    }
+  }
+
+  function renderDisksAndFolders() {
+    const grid = document.getElementById("diskGrid");
+    grid.innerHTML = "";
+    if (!lastDisks.length) {
+      grid.innerHTML = `<div style="color:var(--muted);font-size:13px;">Harici SSD bağlı değil. SSD takabilir veya aşağıdan Masaüstü klasörlerini seçebilirsiniz.</div>`;
+    } else {
+      lastDisks.forEach(d => {
+        const isSel = selectedTargets.has(d.path);
+        const card = document.createElement("div");
+        card.className = "disk-card" + (isSel ? " selected" : "");
+        card.onclick = () => toggleTargetPath(d.path);
+
+        const rwBadge = d.writable
+          ? `<span class="pill pill-green">Yazılabilir</span>`
+          : `<span class="pill pill-danger">Salt-Okunur</span>`;
+
+        const warns = (d.warnings || []).map(w => `<div class="disk-warn">⚠️ ${w}</div>`).join("");
+        card.innerHTML = `
+          <div class="disk-head">
+            <div class="disk-name">${isSel ? "✅" : "💿"} ${escapeHtml(d.name)}</div>
+            ${rwBadge}
+          </div>
+          <div class="disk-meta">
+            <span>Format: <strong>${escapeHtml(d.filesystem)}</strong></span>
+            ${d.total_gb ? `<span>Boş: ${d.free_gb} / ${d.total_gb} GB</span>` : ""}
+          </div>
+          <div style="font-size:11px;color:var(--muted);margin-top:4px;">${escapeHtml(d.path)}</div>
+          ${warns}
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    const qf = document.getElementById("quickFolders");
+    qf.innerHTML = "";
+    if (!lastQuickFolders.length) {
+      qf.innerHTML = `<span style="font-size:12px;color:var(--muted);">Masaüstünde klasör bulunamadı.</span>`;
+    } else {
+      lastQuickFolders.forEach(f => {
+        const isSel = selectedTargets.has(f.path);
+        const chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "folder-chip" + (isSel ? " selected" : "");
+        chip.onclick = () => toggleTargetPath(f.path);
+        chip.innerHTML = `${isSel ? "✅" : "📁"} ${escapeHtml(f.name)} <span style="font-size:10.5px;color:var(--muted);">(${escapeHtml(f.group)})</span>`;
+        qf.appendChild(chip);
+      });
+    }
+
+    const wrap = document.getElementById("selectedTargetsWrap");
+    const box = document.getElementById("selectedTargets");
+    const arr = Array.from(selectedTargets);
+    wrap.style.display = arr.length ? "block" : "none";
+    box.innerHTML = "";
+    arr.forEach(p => {
+      const tag = document.createElement("span");
+      tag.className = "target-tag";
+      tag.innerHTML = `${escapeHtml(p)} <button type="button" onclick="toggleTargetPath('${p.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}')">✕</button>`;
+      box.appendChild(tag);
     });
   }
 
@@ -783,17 +921,24 @@
   }
 
   async function startScan() {
-    const target = document.getElementById("targetPath").value.trim();
-    if (!target) {
-      showToast("Lütfen taranacak SSD veya klasör yolunu seçin.");
+    const manual = document.getElementById("targetPath").value.trim();
+    if (manual) {
+      selectedTargets.add(manual);
+      document.getElementById("targetPath").value = "";
+      renderDisksAndFolders();
+    }
+    const paths = Array.from(selectedTargets);
+    if (!paths.length) {
+      showToast("Lütfen en az bir SSD veya klasör seçin (Masaüstü klasörlerine tıklayın veya Finder'dan seçin).");
       return;
     }
+    const deepVerify = document.getElementById("deepVerify").checked;
     selectedIds.clear();
     updateSelectionUI();
 
     const res = await api("/api/scan/start", {
       method: "POST",
-      body: JSON.stringify({ path: target }),
+      body: JSON.stringify({ paths, deep_verify: deepVerify }),
     });
     if (!res.ok) {
       showToast("Hata: " + (res.message || "Tarama başlatılamadı"));
@@ -819,6 +964,7 @@
   async function pollScanStatus() {
     const st = await api("/api/scan/status");
     document.getElementById("stProblem").textContent = st.problem_count || 0;
+    document.getElementById("stCorrupt").textContent = st.corrupt_count || 0;
     document.getElementById("stTotal").textContent = st.total_media;
     document.getElementById("stHidden").textContent = st.hidden_count;
     document.getElementById("stFormat").textContent = st.format_count;
@@ -1154,8 +1300,8 @@
       if (knownDiskPaths.size > 0) {
         for (const d of disks) {
           if (!knownDiskPaths.has(d.path)) {
-            showToast(`💿 Yeni SSD algılandı: ${d.name} — Seçildi!`, 5000);
-            document.getElementById("targetPath").value = d.path;
+            showToast(`💿 Yeni SSD algılandı: ${d.name} — Listeye eklendi!`, 5000);
+            selectedTargets.add(d.path);
             loadDisks();
             break;
           }
