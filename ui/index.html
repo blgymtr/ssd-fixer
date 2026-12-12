@@ -1,0 +1,1175 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SSD Medya Kurtarıcı &amp; Görüntüleyici</title>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #181c25;
+      --surface-2: #222836;
+      --border: #2c3446;
+      --text: #eef1f7;
+      --muted: #98a2b8;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --warn: #f59e0b;
+      --danger: #ef4444;
+      --success: #10b981;
+      --purple: #8b5cf6;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      min-height: 100vh;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(15, 17, 23, 0.9);
+      backdrop-filter: blur(14px);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-icon {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #8b5cf6);
+      display: grid;
+      place-items: center;
+      font-size: 20px;
+    }
+    .brand h1 { font-size: 17px; font-weight: 650; }
+    .brand p { font-size: 12px; color: var(--muted); }
+
+    .header-actions {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+
+    .container {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 20px 24px 60px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 550;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { background: #2c3448; border-color: #3f4b66; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-hover); }
+    .btn-success { background: var(--success); border-color: var(--success); color: #052e1e; font-weight: 650; }
+    .btn-success:hover:not(:disabled) { background: #059669; color: #fff; }
+    .btn-warn { background: rgba(245, 158, 11, 0.16); border-color: rgba(245, 158, 11, 0.5); color: #fcd34d; }
+    .btn-warn:hover:not(:disabled) { background: rgba(245, 158, 11, 0.28); }
+    .btn-danger { background: rgba(239, 68, 68, 0.15); border-color: rgba(239, 68, 68, 0.5); color: #fca5a5; }
+    .btn-sm { padding: 5px 10px; font-size: 12px; border-radius: 7px; }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+
+    .section-title {
+      font-size: 14px;
+      font-weight: 650;
+      color: var(--text);
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .disk-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .disk-card {
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      padding: 14px;
+      cursor: pointer;
+      transition: border-color 0.15s, transform 0.12s;
+    }
+    .disk-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+    .disk-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25); }
+    .disk-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+    .disk-name { font-weight: 650; font-size: 14px; }
+    .disk-meta { font-size: 12px; color: var(--muted); display: flex; gap: 10px; flex-wrap: wrap; }
+    .disk-warn {
+      margin-top: 8px;
+      font-size: 12px;
+      color: #fcd34d;
+      background: rgba(245, 158, 11, 0.12);
+      border: 1px solid rgba(245, 158, 11, 0.3);
+      border-radius: 7px;
+      padding: 7px 9px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+    .pill-blue { background: rgba(59, 130, 246, 0.2); color: #93c5fd; }
+    .pill-warn { background: rgba(245, 158, 11, 0.2); color: #fcd34d; }
+    .pill-danger { background: rgba(239, 68, 68, 0.22); color: #fca5a5; }
+    .pill-green { background: rgba(16, 185, 129, 0.2); color: #6ee7b7; }
+    .pill-purple { background: rgba(139, 92, 246, 0.22); color: #c4b5fd; }
+
+    .path-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    input[type="text"] {
+      flex: 1;
+      min-width: 240px;
+      background: #10131b;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 13px;
+      border-radius: 9px;
+      font-size: 13px;
+      outline: none;
+    }
+    input[type="text"]:focus { border-color: var(--accent); }
+
+    .stats-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .stat-val { font-size: 22px; font-weight: 700; }
+    .stat-lbl { font-size: 12px; color: var(--muted); }
+
+    .scan-progress {
+      display: none;
+      background: rgba(59, 130, 246, 0.12);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      border-radius: 10px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .scan-progress.active { display: flex; }
+
+    .hero-extract {
+      display: none;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(59, 130, 246, 0.16));
+      border: 1.5px solid rgba(16, 185, 129, 0.45);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 18px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .hero-extract.active { display: flex; }
+
+    .extract-progress {
+      display: none;
+      background: var(--surface);
+      border: 1.5px solid var(--accent);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      margin-bottom: 18px;
+    }
+    .extract-progress.active { display: block; }
+    .prog-track {
+      width: 100%;
+      height: 10px;
+      background: #10131b;
+      border-radius: 999px;
+      overflow: hidden;
+      margin: 10px 0 8px;
+    }
+    .prog-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #10b981);
+      transition: width 0.25s ease;
+    }
+
+    .toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+    }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab {
+      padding: 7px 12px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .bulk-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      background: #141925;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 16px;
+    }
+
+    .gallery {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      gap: 14px;
+    }
+
+    .media-card {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 11px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: transform 0.12s, border-color 0.15s;
+      position: relative;
+    }
+    .media-card:hover { border-color: #4b5a7c; transform: translateY(-2px); }
+    .media-card.selected { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.3); }
+
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #0a0d13;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      cursor: pointer;
+    }
+    .thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .thumb-fallback {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .thumb-fallback .big-icon { font-size: 34px; }
+
+    .select-check {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      width: 22px;
+      height: 22px;
+      z-index: 3;
+      cursor: pointer;
+      accent-color: var(--accent);
+    }
+    .kind-badge {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      background: rgba(0, 0, 0, 0.72);
+      color: #fff;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 6px;
+      text-transform: uppercase;
+    }
+
+    .card-body {
+      padding: 10px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      flex: 1;
+    }
+    .file-name {
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .file-path {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .badges { display: flex; gap: 4px; flex-wrap: wrap; }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 4px;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      background: var(--surface);
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+    }
+
+    /* Lightbox Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 7, 11, 0.86);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      max-width: 1000px;
+      width: 100%;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .modal-media {
+      background: #07090d;
+      display: grid;
+      place-items: center;
+      min-height: 320px;
+      max-height: 58vh;
+      overflow: hidden;
+      position: relative;
+    }
+    .modal-media img, .modal-media video {
+      max-width: 100%;
+      max-height: 58vh;
+      object-fit: contain;
+    }
+    .modal-info {
+      padding: 16px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+    }
+    .info-path {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #10131b;
+      padding: 8px 10px;
+      border-radius: 8px;
+      word-break: break-all;
+      color: #cbd5e1;
+    }
+    .modal-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 22px;
+      right: 22px;
+      background: #1f2937;
+      border: 1px solid #374151;
+      color: #fff;
+      padding: 12px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      max-width: 420px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45);
+      z-index: 200;
+      display: none;
+    }
+    .toast.show { display: block; }
+
+    .tools-note {
+      font-size: 12px;
+      color: var(--muted);
+      margin-top: 8px;
+      line-height: 1.5;
+    }
+    code {
+      background: #10131b;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-family: ui-monospace, Menlo, monospace;
+      font-size: 12px;
+      color: #93c5fd;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="brand-icon">💾</div>
+    <div>
+      <h1>SSD Medya Kurtarıcı &amp; Görüntüleyici</h1>
+      <p>MacBook (Apple Silicon) için gizli ve açılmayan fotoğraf/video kurtarma aracı</p>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="btn" onclick="loadDisks()">🔄 Diskleri Yenile</button>
+    <button class="btn" onclick="openRescueFolder()">📂 Kurtarılanlar Klasörü</button>
+  </div>
+</header>
+
+<div class="container">
+  <!-- 1. SSD Seçimi -->
+  <div class="card">
+    <div class="section-title">
+      <span>1. Harici SSD veya Klasör Seçin</span>
+      <span id="toolsStatus" class="pill">Araçlar kontrol ediliyor...</span>
+    </div>
+
+    <div id="diskGrid" class="disk-grid"></div>
+
+    <div class="path-row">
+      <input type="text" id="targetPath" placeholder="SSD yolu (örn: /Volumes/BenimSSD) veya klasör yolu..." />
+      <button class="btn btn-primary" id="btnScan" onclick="startScan()">🔍 Derin Tarama Başlat</button>
+      <button class="btn btn-danger" id="btnCancel" onclick="cancelScan()" style="display:none;">⏹ Durdur</button>
+    </div>
+    <div id="toolsNote" class="tools-note"></div>
+  </div>
+
+  <!-- Tarama İlerleme -->
+  <div id="scanProgress" class="scan-progress">
+    <div>
+      <strong id="scanHeadline">Taranıyor...</strong>
+      <div id="scanSub" style="font-size:12px;color:var(--muted);margin-top:2px;"></div>
+    </div>
+    <span class="pill pill-blue" id="scanTimer">0 sn</span>
+  </div>
+
+  <!-- Özet İstatistikler -->
+  <div class="stats-bar" id="statsBar" style="display:none;">
+    <div class="stat-box" style="border-color:rgba(245,158,11,0.5);">
+      <div class="stat-val" style="color:#fcd34d;" id="stProblem">0</div>
+      <div class="stat-lbl">⚠️ Açılmayan &amp; Görünmeyen</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" id="stTotal">0</div>
+      <div class="stat-lbl">Toplam Fotoğraf &amp; Video</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" style="color:#f59e0b;" id="stHidden">0</div>
+      <div class="stat-lbl">🙈 Finder'da Görünmeyen</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" style="color:#c4b5fd;" id="stFormat">0</div>
+      <div class="stat-lbl">🎬 Format / Uzantı Sorunlu</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" style="color:#93c5fd;" id="stImages">0</div>
+      <div class="stat-lbl">📷 Fotoğraf</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" style="color:#6ee7b7;" id="stVideos">0</div>
+      <div class="stat-lbl">🎥 Video</div>
+    </div>
+  </div>
+
+  <!-- Tek Tıkla Çıkartma Ana Kartı -->
+  <div id="heroExtract" class="hero-extract">
+    <div>
+      <div id="heroTitle" style="font-size:16px;font-weight:700;">⚠️ Açılmayan / görünmeyen medya tespit edildi</div>
+      <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
+        Orijinal SSD'ye dokunmadan tüm sorunlu fotoğraf ve videoları Mac Masaüstü'ndeki <code>SSD_Kurtarilanlar/Cikartilan_Medyalar</code> klasörüne tüm programlarla uyumlu şekilde çıkartır.
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <select id="exportProfile" style="background:#10131b;border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:9px;font-size:13px;">
+        <option value="universal">Evrensel (JPG + MP4 H.264 — Tüm Programlar)</option>
+        <option value="remux">Hızlı Paketle (0 Kayıp Remux → MP4)</option>
+        <option value="editing">Kurgu / Pro (PNG + Apple ProRes 422 MOV)</option>
+        <option value="png">Kayıpsız Fotoğraf (PNG + Evrensel MP4)</option>
+      </select>
+      <button class="btn btn-success" id="btnExtractAll" onclick="extractAllProblems()" style="padding:10px 18px;font-size:14px;">
+        ⚡ Tüm Açılmayanları Çıkart
+      </button>
+    </div>
+  </div>
+
+  <!-- Canlı Çıkartma İlerleme Çubuğu -->
+  <div id="extractProgress" class="extract-progress">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <strong id="extractHeadline">Çıkartılıyor...</strong>
+      <div style="display:flex;gap:8px;">
+        <button class="btn btn-sm" id="btnOpenExtracted" style="display:none;" onclick="openExtractedFolder()">📂 Çıkartılan Klasörü Aç</button>
+        <button class="btn btn-danger btn-sm" id="btnCancelExtract" onclick="cancelExtract()">⏹ Durdur</button>
+      </div>
+    </div>
+    <div class="prog-track"><div id="extractFill" class="prog-fill"></div></div>
+    <div id="extractSub" style="font-size:12px;color:var(--muted);"></div>
+  </div>
+
+  <!-- Filtreler ve Toplu İşlemler -->
+  <div id="resultsSection" style="display:none;">
+    <div class="toolbar">
+      <div class="tabs" id="filterTabs">
+        <button class="tab active" data-filter="problem" onclick="setFilter('problem')">⚠️ Açılmayan &amp; Görünmeyenler</button>
+        <button class="tab" data-filter="hidden" onclick="setFilter('hidden')">🙈 Sadece Gizliler</button>
+        <button class="tab" data-filter="format" onclick="setFilter('format')">🎬 Format / Uzantı Sorunlular</button>
+        <button class="tab" data-filter="all" onclick="setFilter('all')">Tümü</button>
+        <button class="tab" data-filter="image" onclick="setFilter('image')">📷 Fotoğraflar</button>
+        <button class="tab" data-filter="video" onclick="setFilter('video')">🎥 Videolar</button>
+        <button class="tab" data-filter="trash" onclick="setFilter('trash')">🗑️ Çöp / Kurtarma</button>
+      </div>
+      <input type="text" id="searchInput" placeholder="Dosya adı veya klasör ara..." style="max-width:280px;" oninput="debounceLoadItems()" />
+    </div>
+
+    <div class="bulk-bar">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <button class="btn btn-sm" onclick="toggleSelectVisible()">☑️ Ekrandakileri Seç / Bırak</button>
+        <span id="selectedInfo" style="font-size:12.5px;color:var(--muted);">0 dosya seçili</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <button class="btn btn-warn btn-sm" onclick="unhideAllHidden()">👁️ Gizlileri SSD'de Görünür Yap</button>
+        <button class="btn btn-success btn-sm" id="btnRescueSelected" onclick="extractSelected(false)" disabled>⚡ Seçilenleri Akıllı Çıkart</button>
+        <button class="btn btn-primary btn-sm" id="btnConvertSelected" onclick="extractSelected(true)" disabled>🔄 Seçilenleri Zorla Dönüştür</button>
+      </div>
+    </div>
+
+    <div id="gallery" class="gallery"></div>
+
+    <div style="text-align:center;margin-top:20px;">
+      <button class="btn" id="btnLoadMore" onclick="loadMore()" style="display:none;">Daha Fazla Göster</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lightbox Önizleme Modal -->
+<div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
+  <div class="modal">
+    <div class="modal-head">
+      <strong id="modalTitle" style="font-size:15px;">Önizleme</strong>
+      <button class="btn btn-sm" onclick="closeModal()">✕ Kapat</button>
+    </div>
+    <div class="modal-media" id="modalMedia"></div>
+    <div class="modal-info">
+      <div id="modalBadges" class="badges"></div>
+      <div id="modalPath" class="info-path"></div>
+      <div id="modalMeta" style="font-size:12.5px;color:var(--muted);"></div>
+      <div class="modal-actions" id="modalActions"></div>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+  const ISSUE_LABELS = {
+    hidden_dot: { text: "Nokta ile gizli (.)", cls: "pill-warn" },
+    hidden_flag: { text: "Gizli bayrak (hidden)", cls: "pill-warn" },
+    finder_info_corrupt: { text: "Bozuk FinderInfo", cls: "pill-danger" },
+    locked: { text: "Kilitli dosya", cls: "pill-danger" },
+    quarantine: { text: "Karantina bayrağı", cls: "pill-warn" },
+    permission_denied: { text: "Erişim izni yok", cls: "pill-danger" },
+    codec_incompatible: { text: "Mac uyumsuz video", cls: "pill-purple" },
+    format_needs_convert: { text: "RAW / HEIC / Özel format", cls: "pill-purple" },
+    extension_missing: { text: "Uzantısı eksik", cls: "pill-danger" },
+    extension_mismatch: { text: "Yanlış uzantı (Açılmıyor)", cls: "pill-danger" },
+    trash_or_recovered: { text: "Çöp / Kurtarma klasörü", cls: "pill-warn" },
+    empty_file: { text: "0 Bayt (Boş/Bozuk)", cls: "pill-danger" },
+  };
+
+  let appTools = {};
+  let currentFilter = "problem";
+  let currentItems = [];
+  let totalFiltered = 0;
+  let currentOffset = 0;
+  let selectedIds = new Set();
+  let pollTimer = null;
+  let extractTimer = null;
+  let searchTimer = null;
+  let activeModalItem = null;
+  let knownDiskPaths = new Set();
+  let lastExtractedDir = "";
+
+  function showToast(msg, duration = 4500) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove("show"), duration);
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes) return "0 B";
+    const units = ["B", "KB", "MB", "GB"];
+    let i = 0;
+    let v = bytes;
+    while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+    return `${v.toFixed(i === 0 ? 0 : 1)} ${units[i]}`;
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...opts,
+    });
+    return await res.json();
+  }
+
+  async function loadDisks() {
+    const data = await api("/api/disks");
+    appTools = data.tools || {};
+
+    const toolsPill = document.getElementById("toolsStatus");
+    const toolsNote = document.getElementById("toolsNote");
+    const parts = [];
+    if (appTools.sips) parts.push("sips ✓");
+    if (appTools.ffmpeg) parts.push("ffmpeg ✓");
+    if (appTools.iina) parts.push("IINA ✓");
+    if (appTools.vlc) parts.push("VLC ✓");
+    toolsPill.textContent = parts.length ? parts.join(" • ") : "Temel Mod";
+    toolsPill.className = "pill " + (appTools.ffmpeg ? "pill-green" : "pill-blue");
+
+    if (!appTools.ffmpeg) {
+      toolsNote.innerHTML =
+        "💡 <strong>İpucu:</strong> Gizli dosyaları bulma, görünür yapma, kurtarma ve fotoğraf (HEIC/RAW) çevirme için ek programa gerek yoktur. " +
+        "Sadece açılmayan <strong>MKV / AVI / WMV / MTS</strong> videolarını doğrudan oynatmak için ücretsiz <strong>IINA</strong> veya <strong>VLC</strong>, " +
+        "MP4'e çevirmek için Terminal'de <code>brew install ffmpeg</code> kurabilirsiniz.";
+    } else {
+      toolsNote.innerHTML = "✅ <strong>ffmpeg hazır:</strong> Tüm video formatları (MKV, AVI, WMV, MTS vb.) için küçük resim ve tek tıkla MP4 dönüştürme aktif.";
+    }
+
+    const grid = document.getElementById("diskGrid");
+    grid.innerHTML = "";
+    const disks = data.disks || [];
+    if (!disks.length) {
+      grid.innerHTML = `<div style="color:var(--muted);font-size:13px;">Harici SSD algılanmadı. SSD'yi takıp 'Diskleri Yenile'ye basın veya aşağıya klasör yolunu yazın.</div>`;
+      return;
+    }
+
+    disks.forEach((d, idx) => {
+      const card = document.createElement("div");
+      card.className = "disk-card" + (idx === 0 ? " selected" : "");
+      card.onclick = () => {
+        document.querySelectorAll(".disk-card").forEach(c => c.classList.remove("selected"));
+        card.classList.add("selected");
+        document.getElementById("targetPath").value = d.path;
+      };
+      if (idx === 0 && !document.getElementById("targetPath").value) {
+        document.getElementById("targetPath").value = d.path;
+      }
+
+      const rwBadge = d.writable
+        ? `<span class="pill pill-green">Yazılabilir</span>`
+        : `<span class="pill pill-danger">Salt-Okunur</span>`;
+
+      const warns = (d.warnings || []).map(w => `<div class="disk-warn">⚠️ ${w}</div>`).join("");
+      card.innerHTML = `
+        <div class="disk-head">
+          <div class="disk-name">💿 ${escapeHtml(d.name)}</div>
+          ${rwBadge}
+        </div>
+        <div class="disk-meta">
+          <span>Format: <strong>${escapeHtml(d.filesystem)}</strong></span>
+          ${d.total_gb ? `<span>Boş: ${d.free_gb} / ${d.total_gb} GB</span>` : ""}
+        </div>
+        <div style="font-size:11px;color:var(--muted);margin-top:4px;">${escapeHtml(d.path)}</div>
+        ${warns}
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s || "").replace(/[&<>"']/g, m => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[m]));
+  }
+
+  async function startScan() {
+    const target = document.getElementById("targetPath").value.trim();
+    if (!target) {
+      showToast("Lütfen taranacak SSD veya klasör yolunu seçin.");
+      return;
+    }
+    selectedIds.clear();
+    updateSelectionUI();
+
+    const res = await api("/api/scan/start", {
+      method: "POST",
+      body: JSON.stringify({ path: target }),
+    });
+    if (!res.ok) {
+      showToast("Hata: " + (res.message || "Tarama başlatılamadı"));
+      return;
+    }
+
+    document.getElementById("btnScan").disabled = true;
+    document.getElementById("btnCancel").style.display = "inline-flex";
+    document.getElementById("scanProgress").classList.add("active");
+    document.getElementById("statsBar").style.display = "grid";
+    document.getElementById("resultsSection").style.display = "block";
+
+    clearInterval(pollTimer);
+    pollTimer = setInterval(pollScanStatus, 700);
+    pollScanStatus();
+  }
+
+  async function cancelScan() {
+    await api("/api/scan/cancel", { method: "POST", body: "{}" });
+    showToast("Tarama durduruluyor...");
+  }
+
+  async function pollScanStatus() {
+    const st = await api("/api/scan/status");
+    document.getElementById("stProblem").textContent = st.problem_count || 0;
+    document.getElementById("stTotal").textContent = st.total_media;
+    document.getElementById("stHidden").textContent = st.hidden_count;
+    document.getElementById("stFormat").textContent = st.format_count;
+    document.getElementById("stImages").textContent = st.image_count;
+    document.getElementById("stVideos").textContent = st.video_count;
+
+    document.getElementById("scanTimer").textContent = `${st.elapsed} sn`;
+    document.getElementById("scanHeadline").textContent = st.scanning
+      ? `Taranıyor... (${st.scanned_files} dosya, ${st.problem_count || 0} sorunlu / ${st.total_media} toplam medya)`
+      : `Tarama tamamlandı! (${st.problem_count || 0} açılmayan/görünmeyen medya tespit edildi)`;
+    document.getElementById("scanSub").textContent = st.scanning
+      ? `Şu anki klasör: ${st.current_dir}`
+      : (st.problem_count > 0
+          ? `Finder'da görünmeyen ${st.hidden_count} ve format/uzantı sorunlu ${st.format_count} medya bulundu (${st.appledouble_skipped} ._ çöp dosyası ayıklandı).`
+          : `Sorunlu/gizli dosya bulunmadı; toplam ${st.total_media} normal fotoğraf/video listelendi.`);
+
+    const hero = document.getElementById("heroExtract");
+    if (!st.scanning && st.problem_count > 0) {
+      document.getElementById("heroTitle").textContent =
+        `⚠️ ${st.problem_count} adet açılmayan / görünmeyen fotoğraf ve video tespit edildi!`;
+      hero.classList.add("active");
+    } else if (!st.scanning) {
+      hero.classList.remove("active");
+    }
+
+    if (!st.scanning) {
+      clearInterval(pollTimer);
+      document.getElementById("btnScan").disabled = false;
+      document.getElementById("btnCancel").style.display = "none";
+      if (st.problem_count === 0 && currentFilter === "problem") {
+        setFilter("all");
+      } else {
+        loadItems(true);
+      }
+    } else if (st.total_media > 0 && currentItems.length === 0) {
+      loadItems(true);
+    }
+  }
+
+  function setFilter(flt) {
+    currentFilter = flt;
+    document.querySelectorAll(".tab").forEach(t => {
+      t.classList.toggle("active", t.dataset.filter === flt);
+    });
+    loadItems(true);
+  }
+
+  function debounceLoadItems() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => loadItems(true), 250);
+  }
+
+  async function loadItems(reset = true) {
+    if (reset) {
+      currentOffset = 0;
+      currentItems = [];
+    }
+    const q = encodeURIComponent(document.getElementById("searchInput").value.trim());
+    const data = await api(`/api/items?filter=${currentFilter}&q=${q}&offset=${currentOffset}&limit=80`);
+    totalFiltered = data.total;
+    currentItems = reset ? data.items : currentItems.concat(data.items);
+    currentOffset = currentItems.length;
+    renderGallery();
+    document.getElementById("btnLoadMore").style.display = currentOffset < totalFiltered ? "inline-flex" : "none";
+  }
+
+  function loadMore() {
+    loadItems(false);
+  }
+
+  function renderBadges(issues) {
+    if (!issues || !issues.length) {
+      return `<span class="pill pill-green">Normal</span>`;
+    }
+    return issues.map(code => {
+      const info = ISSUE_LABELS[code] || { text: code, cls: "pill" };
+      return `<span class="pill ${info.cls}">${info.text}</span>`;
+    }).join("");
+  }
+
+  function renderGallery() {
+    const gallery = document.getElementById("gallery");
+    if (!currentItems.length) {
+      gallery.innerHTML = `<div class="empty-state" style="grid-column:1/-1;">Bu filtrede gösterilecek fotoğraf veya video bulunamadı.</div>`;
+      return;
+    }
+
+    gallery.innerHTML = "";
+    currentItems.forEach(item => {
+      const card = document.createElement("div");
+      card.className = "media-card" + (selectedIds.has(item.id) ? " selected" : "");
+
+      const icon = item.kind === "video" ? "🎬" : "🖼️";
+      card.innerHTML = `
+        <div class="thumb-wrap" onclick="openModal('${item.id}')">
+          <input type="checkbox" class="select-check" ${selectedIds.has(item.id) ? "checked" : ""}
+            onclick="event.stopPropagation(); toggleSelect('${item.id}', this.checked)" />
+          <span class="kind-badge">${escapeHtml(item.ext.replace('.', '') || item.kind)}</span>
+          <img src="/api/thumb?id=${item.id}" loading="lazy"
+               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+          <div class="thumb-fallback" style="display:none;">
+            <div class="big-icon">${icon}</div>
+            <div>Önizleme üretilemedi<br/>Tıklayıp inceleyin</div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="file-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
+          <div class="file-path" title="${escapeHtml(item.rel_path)}">${escapeHtml(item.rel_path)}</div>
+          <div class="badges">${renderBadges(item.issues)}</div>
+          <div class="card-footer">
+            <span>${formatBytes(item.size)}</span>
+            <button class="btn btn-sm" onclick="openModal('${item.id}')">İncele</button>
+          </div>
+        </div>
+      `;
+      gallery.appendChild(card);
+    });
+  }
+
+  function toggleSelect(id, checked) {
+    if (checked) selectedIds.add(id);
+    else selectedIds.delete(id);
+    updateSelectionUI();
+    renderGallery();
+  }
+
+  function toggleSelectVisible() {
+    const allSelected = currentItems.length > 0 && currentItems.every(i => selectedIds.has(i.id));
+    if (allSelected) {
+      currentItems.forEach(i => selectedIds.delete(i.id));
+    } else {
+      currentItems.forEach(i => selectedIds.add(i.id));
+    }
+    updateSelectionUI();
+    renderGallery();
+  }
+
+  function updateSelectionUI() {
+    const n = selectedIds.size;
+    document.getElementById("selectedInfo").textContent = `${n} dosya seçili`;
+    document.getElementById("btnRescueSelected").disabled = n === 0;
+    document.getElementById("btnConvertSelected").disabled = n === 0;
+  }
+
+  function openModal(id) {
+    const item = currentItems.find(i => i.id === id);
+    if (!item) return;
+    activeModalItem = item;
+
+    document.getElementById("modalTitle").textContent = item.name;
+    document.getElementById("modalBadges").innerHTML = renderBadges(item.issues);
+    document.getElementById("modalPath").textContent = item.path;
+    const dt = item.mtime ? new Date(item.mtime * 1000).toLocaleString("tr-TR") : "Bilinmiyor";
+    document.getElementById("modalMeta").textContent = `Boyut: ${formatBytes(item.size)}  •  Tür: ${item.kind === "video" ? "Video" : "Fotoğraf"} (${item.ext})  •  Tarih: ${dt}`;
+
+    const mediaBox = document.getElementById("modalMedia");
+    if (item.kind === "image") {
+      mediaBox.innerHTML = `<img src="/api/media?id=${item.id}" alt="${escapeHtml(item.name)}"
+        onerror="this.parentElement.innerHTML='<div style=padding:30px;color:#98a2b8;text-align:center>Bu fotoğraf tarayıcıda doğrudan açılamadı.<br/>Aşağıdaki <strong>JPG Olarak Çevir</strong> veya <strong>Mac\\'e Kurtar</strong> butonunu kullanın.</div>'" />`;
+    } else {
+      mediaBox.innerHTML = `<video controls autoplay preload="metadata" src="/api/media?id=${item.id}"></video>
+        ${item.is_format_issue ? '<div style="position:absolute;bottom:10px;background:rgba(0,0,0,0.75);color:#fcd34d;padding:6px 12px;border-radius:8px;font-size:12px;">⚠️ Bu video formatı tarayıcı/QuickTime tarafından oynatılamayabilir. MP4\'e çevirin veya IINA/VLC ile açın.</div>' : ''}`;
+    }
+
+    const actions = document.getElementById("modalActions");
+    actions.innerHTML = `
+      <button class="btn" onclick="openInMac('${item.id}', 'reveal')">📂 Finder'da Göster</button>
+      <button class="btn" onclick="openInMac('${item.id}', 'play')">▶️ Mac'te Aç</button>
+      ${appTools.iina && item.kind === "video" ? `<button class="btn" onclick="openInMac('${item.id}', 'iina')">🎬 IINA ile Oynat</button>` : ""}
+      ${appTools.vlc && item.kind === "video" ? `<button class="btn" onclick="openInMac('${item.id}', 'vlc')">🟠 VLC ile Oynat</button>` : ""}
+      ${item.is_hidden ? `<button class="btn btn-warn" onclick="unhideSingle('${item.id}')">👁️ Görünür Yap</button>` : ""}
+      <button class="btn btn-success" onclick="rescueSingle('${item.id}')">💾 Mac'e Kurtar</button>
+      <button class="btn btn-primary" onclick="convertSingle('${item.id}')">🔄 ${item.kind === "video" ? "MP4'e Çevir" : "JPG'ye Çevir"}</button>
+    `;
+
+    document.getElementById("modalBackdrop").classList.add("open");
+  }
+
+  function closeModal() {
+    document.getElementById("modalBackdrop").classList.remove("open");
+    document.getElementById("modalMedia").innerHTML = "";
+    activeModalItem = null;
+  }
+
+  async function openInMac(id, mode) {
+    await api("/api/open", { method: "POST", body: JSON.stringify({ id, mode }) });
+  }
+
+  async function openRescueFolder() {
+    await api("/api/open", { method: "POST", body: JSON.stringify({ mode: "dir" }) });
+  }
+
+  async function unhideSingle(id) {
+    const res = await api("/api/unhide", { method: "POST", body: JSON.stringify({ ids: [id] }) });
+    if (res.fixed > 0) {
+      showToast("✅ Dosya Finder'da görünür yapıldı!");
+      closeModal();
+      pollScanStatus();
+      loadItems(true);
+    } else {
+      showToast("⚠️ " + (res.messages[0] || "İşlem başarısız. Disk salt-okunur (NTFS) olabilir; 'Mac'e Kurtar' kullanın."), 6500);
+    }
+  }
+
+  async function unhideAllHidden() {
+    if (!confirm("Bulunan tüm gizli fotoğraf ve videoların gizli bayrakları ve bozuk FinderInfo öznitelikleri temizlensin mi? (Dosya içeriğine zarar vermez.)")) return;
+    showToast("⏳ Gizli dosyalar görünür yapılıyor...");
+    const res = await api("/api/unhide", { method: "POST", body: JSON.stringify({ all_hidden: true }) });
+    if (res.failed > 0 && res.fixed === 0) {
+      showToast("⚠️ " + (res.messages[0] || "Disk salt-okunur görünüyor. Lütfen 'Seçilenleri Mac'e Kurtar' kullanın."), 7000);
+    } else {
+      showToast(`✅ ${res.fixed} dosya görünür yapıldı` + (res.failed ? `, ${res.failed} dosya başarısız.` : "!"));
+    }
+    pollScanStatus();
+    loadItems(true);
+  }
+
+  async function rescueSingle(id) {
+    showToast("⏳ Mac masaüstüne kopyalanıyor...");
+    const res = await api("/api/rescue", { method: "POST", body: JSON.stringify({ ids: [id] }) });
+    if (res.copied > 0) {
+      showToast(`✅ Kurtarıldı! Konum: ${res.dest_dir}`);
+    } else {
+      showToast("⚠️ Kurtarma hatası: " + (res.messages[0] || "Bilinmeyen hata"));
+    }
+  }
+
+  async function rescueSelected() {
+    const ids = Array.from(selectedIds);
+    showToast(`⏳ ${ids.length} dosya Mac masaüstüne kurtarılıyor...`);
+    const res = await api("/api/rescue", { method: "POST", body: JSON.stringify({ ids }) });
+    showToast(`✅ ${res.copied} dosya kurtarıldı -> ${res.dest_dir}` + (res.failed ? ` (${res.failed} hata)` : ""), 6000);
+  }
+
+  async function convertSingle(id) {
+    const profile = document.getElementById("exportProfile").value;
+    showToast("⏳ Seçili profille dışa aktarılıyor (Apple Silicon GPU hızlandırmalı)...");
+    const res = await api("/api/convert", { method: "POST", body: JSON.stringify({ ids: [id], profile }) });
+    if (res.converted > 0) {
+      showToast(`✅ Dışa aktarıldı! Klasör: ${res.dest_dir}`, 6000);
+    } else {
+      showToast("⚠️ " + (res.messages[0] || "Dönüştürme başarısız."), 7000);
+    }
+  }
+
+  async function convertSelected() {
+    const ids = Array.from(selectedIds);
+    const profile = document.getElementById("exportProfile").value;
+    showToast(`⏳ ${ids.length} dosya seçili profille dışa aktarılıyor...`);
+    const res = await api("/api/convert", { method: "POST", body: JSON.stringify({ ids, profile }) });
+    if (res.converted > 0) {
+      showToast(`✅ ${res.converted} dosya dışa aktarıldı -> ${res.dest_dir}`, 6000);
+    } else {
+      showToast("⚠️ " + (res.messages[0] || "Dönüştürme başarısız."), 7000);
+    }
+  }
+
+  async function extractAllProblems() {
+    const profile = document.getElementById("exportProfile").value;
+    const res = await api("/api/extract/start", {
+      method: "POST",
+      body: JSON.stringify({ all_problems: true, profile }),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "Çıkartma başlatılamadı"));
+      return;
+    }
+    startExtractPolling();
+  }
+
+  async function extractSelected(forceConvert = false) {
+    const ids = Array.from(selectedIds);
+    const profile = document.getElementById("exportProfile").value;
+    const res = await api("/api/extract/start", {
+      method: "POST",
+      body: JSON.stringify({ ids, profile, force_convert: forceConvert }),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "Çıkartma başlatılamadı"));
+      return;
+    }
+    startExtractPolling();
+  }
+
+  function startExtractPolling() {
+    document.getElementById("extractProgress").classList.add("active");
+    document.getElementById("btnOpenExtracted").style.display = "none";
+    document.getElementById("btnCancelExtract").style.display = "inline-flex";
+    clearInterval(extractTimer);
+    extractTimer = setInterval(pollExtractStatus, 600);
+    pollExtractStatus();
+  }
+
+  async function cancelExtract() {
+    await api("/api/extract/cancel", { method: "POST", body: "{}" });
+    showToast("Çıkartma durduruluyor...");
+  }
+
+  async function pollExtractStatus() {
+    const st = await api("/api/extract/status");
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById("extractFill").style.width = pct + "%";
+    lastExtractedDir = st.dest_dir || "";
+
+    if (st.running) {
+      document.getElementById("extractHeadline").textContent =
+        `Çıkartılıyor... ${st.done} / ${st.total} (%${pct})`;
+      document.getElementById("extractSub").textContent =
+        `İşlenen dosya: ${st.current_file}  •  Kopyalanan: ${st.copied}  •  Dönüştürülen: ${st.converted}` +
+        (st.failed ? `  •  Atlanan/Hata: ${st.failed}` : "");
+    } else {
+      clearInterval(extractTimer);
+      document.getElementById("btnCancelExtract").style.display = "none";
+      document.getElementById("btnOpenExtracted").style.display = "inline-flex";
+      document.getElementById("extractHeadline").textContent =
+        `✅ Çıkartma tamamlandı! (${st.copied + st.converted} dosya hazır, ${st.failed} atlandı/hata)`;
+      document.getElementById("extractSub").textContent =
+        `Klasör: ${st.dest_dir}` + (st.messages && st.messages.length ? `  •  Not: ${st.messages[0]}` : "");
+      showToast(`✅ ${st.copied + st.converted} dosya çıkartıldı!`, 6000);
+    }
+  }
+
+  async function openExtractedFolder() {
+    await api("/api/open", { method: "POST", body: JSON.stringify({ mode: "dir", path: lastExtractedDir }) });
+  }
+
+  // Yeni SSD takıldığında otomatik algıla (her 3 saniyede bir hafif kontrol)
+  async function watchNewDisks() {
+    try {
+      const data = await api("/api/disks");
+      const disks = data.disks || [];
+      const currentPaths = new Set(disks.map(d => d.path));
+      if (knownDiskPaths.size > 0) {
+        for (const d of disks) {
+          if (!knownDiskPaths.has(d.path)) {
+            showToast(`💿 Yeni SSD algılandı: ${d.name} — Seçildi!`, 5000);
+            document.getElementById("targetPath").value = d.path;
+            loadDisks();
+            break;
+          }
+        }
+      }
+      knownDiskPaths = currentPaths;
+    } catch (_) {}
+  }
+
+  // Başlangıçta diskleri yükle ve yeni SSD'leri izle
+  loadDisks().then(() => {
+    watchNewDisks();
+    setInterval(watchNewDisks, 3000);
+  });
+</script>
+</body>
+</html>
