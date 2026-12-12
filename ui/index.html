@@ -555,15 +555,15 @@
 
 <header>
   <div class="brand">
-    <div class="brand-icon">💾</div>
+    <div class="brand-icon">🛡️</div>
     <div>
-      <h1>SSD Medya Kurtarıcı &amp; Görüntüleyici</h1>
-      <p>MacBook (Apple Silicon) için gizli ve açılmayan fotoğraf/video kurtarma aracı</p>
+      <h1>MacBook &amp; SSD Tam Sağlık ve Erişilebilirlik Kontrolü</h1>
+      <p>Tüm belge, metin, arşiv, fotoğraf ve videoları tarar, 2. defa sıkı kontrol eder ve erişilebilir yapar</p>
     </div>
   </div>
   <div class="header-actions">
+    <button class="btn btn-primary" onclick="startFullSystemScan()">💻 Tüm MacBook Sistemini Tara</button>
     <button class="btn" onclick="loadDisks()">🔄 Diskleri Yenile</button>
-    <button class="btn" onclick="openRescueFolder()">📂 Kurtarılanlar Klasörü</button>
   </div>
 </header>
 
@@ -615,7 +615,7 @@
   <div class="stats-bar" id="statsBar" style="display:none;">
     <div class="stat-box" style="border-color:rgba(245,158,11,0.5);">
       <div class="stat-val" style="color:#fcd34d;" id="stProblem">0</div>
-      <div class="stat-lbl">⚠️ Açılmayan &amp; Sorunlu</div>
+      <div class="stat-lbl">⚠️ Sorunlu / Erişim Engelli</div>
     </div>
     <div class="stat-box" style="border-color:rgba(239,68,68,0.5);">
       <div class="stat-val" style="color:#fca5a5;" id="stCorrupt">0</div>
@@ -623,15 +623,15 @@
     </div>
     <div class="stat-box">
       <div class="stat-val" id="stTotal">0</div>
-      <div class="stat-lbl">Toplam Fotoğraf &amp; Video</div>
+      <div class="stat-lbl">Toplam Taranan Dosya</div>
     </div>
     <div class="stat-box">
-      <div class="stat-val" style="color:#f59e0b;" id="stHidden">0</div>
-      <div class="stat-lbl">🙈 Finder'da Görünmeyen</div>
+      <div class="stat-val" style="color:#60a5fa;" id="stDocs">0</div>
+      <div class="stat-lbl">📄 Belge &amp; Metin</div>
     </div>
     <div class="stat-box">
-      <div class="stat-val" style="color:#c4b5fd;" id="stFormat">0</div>
-      <div class="stat-lbl">🎬 Format / Uzantı Sorunlu</div>
+      <div class="stat-val" style="color:#c084fc;" id="stArchives">0</div>
+      <div class="stat-lbl">📦 Arşiv (ZIP/RAR/7Z)</div>
     </div>
     <div class="stat-box">
       <div class="stat-val" style="color:#93c5fd;" id="stImages">0</div>
@@ -643,52 +643,49 @@
     </div>
   </div>
 
-  <!-- Tek Tıkla Çıkartma Ana Kartı -->
+  <!-- 2. Defa Sıkı Kontrol ve Erişilebilirlik Ana Paneli -->
   <div id="heroExtract" class="hero-extract">
     <div>
-      <div id="heroTitle" style="font-size:16px;font-weight:700;">⚠️ Açılmayan / görünmeyen medya tespit edildi</div>
+      <div id="heroTitle" style="font-size:16px;font-weight:700;">Tarama tamamlandı — 2. Defa Sıkı Kontrol &amp; Erişilebilirlik Hazır</div>
       <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
-        Orijinal SSD'ye dokunmadan tüm sorunlu fotoğraf ve videoları Mac Masaüstü'ndeki <code>SSD_Kurtarilanlar/Cikartilan_Medyalar</code> klasörüne tüm programlarla uyumlu şekilde çıkartır.
+        Aktarıma geçmeden önce şüpheli/hasarlı dosyaları <strong>2. defa sıkı testten</strong> (ZIP/DOCX CRC-32, PDF yapı, tam okuma, video/fotoğraf decode) geçirin ve tüm belge, fotoğraf ve arşivleri tek tıkla <strong>erişilebilir &amp; kayıt edilebilir</strong> yapın.
       </div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <select id="exportProfile" style="background:#10131b;border:1px solid var(--border);color:var(--text);padding:9px 12px;border-radius:9px;font-size:13px;">
-        <option value="universal">Evrensel (JPG + MP4 H.264 — Tüm Programlar)</option>
-        <option value="remux">Hızlı Paketle (0 Kayıp Remux → MP4)</option>
-        <option value="editing">Kurgu / Pro (PNG + Apple ProRes 422 MOV)</option>
-        <option value="png">Kayıpsız Fotoğraf (PNG + Evrensel MP4)</option>
-      </select>
-      <button class="btn btn-success" id="btnExtractAll" onclick="extractAllProblems()" style="padding:10px 18px;font-size:14px;">
-        ⚡ Tüm Açılmayanları Çıkart
+      <button class="btn btn-primary" onclick="startStrictVerify('problems')" style="padding:10px 15px;font-size:13.5px;">
+        🔬 2. Defa Sıkı Kontrol (Sorunlular)
+      </button>
+      <button class="btn" onclick="startStrictVerify('all')" style="padding:10px 14px;font-size:13px;">
+        🔬 Tümünü 2. Defa Sıkı Kontrol Et
+      </button>
+      <button class="btn btn-success" onclick="makeAllAccessible()" style="padding:10px 16px;font-size:13.5px;">
+        🔓 Tümünü Erişilebilir &amp; Yazılabilir Yap
       </button>
     </div>
   </div>
 
-  <!-- Canlı Çıkartma İlerleme Çubuğu -->
-  <div id="extractProgress" class="extract-progress">
+  <!-- 2. Defa Sıkı Kontrol Canlı İlerleme Çubuğu -->
+  <div id="verifyProgress" class="extract-progress">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-      <strong id="extractHeadline">Çıkartılıyor...</strong>
-      <div style="display:flex;gap:8px;">
-        <button class="btn btn-sm" id="btnOpenExtracted" style="display:none;" onclick="openExtractedFolder()">📂 Çıkartılan Klasörü Aç</button>
-        <button class="btn btn-danger btn-sm" id="btnCancelExtract" onclick="cancelExtract()">⏹ Durdur</button>
-      </div>
+      <strong id="verifyHeadline">2. Defa Sıkı Kontrol çalışıyor...</strong>
+      <button class="btn btn-danger btn-sm" id="btnCancelVerify" onclick="cancelVerify()">⏹ Durdur</button>
     </div>
-    <div class="prog-track"><div id="extractFill" class="prog-fill"></div></div>
-    <div id="extractSub" style="font-size:12px;color:var(--muted);"></div>
+    <div class="prog-track"><div id="verifyFill" class="prog-fill"></div></div>
+    <div id="verifySub" style="font-size:12px;color:var(--muted);"></div>
   </div>
 
   <!-- Filtreler ve Toplu İşlemler -->
   <div id="resultsSection" style="display:none;">
     <div class="toolbar">
       <div class="tabs" id="filterTabs">
-        <button class="tab active" data-filter="problem" onclick="setFilter('problem')">⚠️ Açılmayan &amp; Sorunlular</button>
+        <button class="tab active" data-filter="problem" onclick="setFilter('problem')">⚠️ Sorunlular</button>
         <button class="tab" data-filter="corrupt" onclick="setFilter('corrupt')">💥 Hasarlı / Bozuklar</button>
-        <button class="tab" data-filter="hidden" onclick="setFilter('hidden')">🙈 Sadece Gizliler</button>
-        <button class="tab" data-filter="format" onclick="setFilter('format')">🎬 Format / Uzantı Sorunlular</button>
-        <button class="tab" data-filter="all" onclick="setFilter('all')">Tümü</button>
+        <button class="tab" data-filter="hidden" onclick="setFilter('hidden')">🔒 Gizli / İzin Sorunlu</button>
+        <button class="tab" data-filter="document" onclick="setFilter('document')">📄 Belgeler &amp; Metinler</button>
+        <button class="tab" data-filter="archive" onclick="setFilter('archive')">📦 Arşivler</button>
         <button class="tab" data-filter="image" onclick="setFilter('image')">📷 Fotoğraflar</button>
         <button class="tab" data-filter="video" onclick="setFilter('video')">🎥 Videolar</button>
-        <button class="tab" data-filter="trash" onclick="setFilter('trash')">🗑️ Çöp / Kurtarma</button>
+        <button class="tab" data-filter="all" onclick="setFilter('all')">Tümü</button>
       </div>
       <input type="text" id="searchInput" placeholder="Dosya adı veya klasör ara..." style="max-width:280px;" oninput="debounceLoadItems()" />
     </div>
@@ -699,9 +696,7 @@
         <span id="selectedInfo" style="font-size:12.5px;color:var(--muted);">0 dosya seçili</span>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <button class="btn btn-warn btn-sm" onclick="unhideAllHidden()">👁️ Gizlileri SSD'de Görünür Yap</button>
-        <button class="btn btn-success btn-sm" id="btnRescueSelected" onclick="extractSelected(false)" disabled>⚡ Seçilenleri Akıllı Çıkart</button>
-        <button class="btn btn-primary btn-sm" id="btnConvertSelected" onclick="extractSelected(true)" disabled>🔄 Seçilenleri Zorla Dönüştür</button>
+        <button class="btn btn-success btn-sm" id="btnAccessSelected" onclick="makeSelectedAccessible()" disabled>🔓 Seçilenleri Erişilebilir &amp; Yazılabilir Yap</button>
       </div>
     </div>
 
@@ -740,6 +735,7 @@
     locked: { text: "Kilitli dosya", cls: "pill-danger" },
     quarantine: { text: "Karantina bayrağı", cls: "pill-warn" },
     permission_denied: { text: "Erişim izni yok", cls: "pill-danger" },
+    not_writable: { text: "Salt-Okunur (Yazılamıyor)", cls: "pill-warn" },
     codec_incompatible: { text: "Mac uyumsuz video", cls: "pill-purple" },
     format_needs_convert: { text: "RAW / HEIC / Özel format", cls: "pill-purple" },
     extension_missing: { text: "Uzantısı eksik", cls: "pill-danger" },
@@ -748,6 +744,8 @@
     zeroed_file: { text: "⛔ İçi Sıfırlanmış (0x00 - Veri Yok)", cls: "pill-danger" },
     corrupt_video: { text: "💥 Hasarlı Video (moov/codec)", cls: "pill-danger" },
     corrupt_image: { text: "💥 Hasarlı Fotoğraf", cls: "pill-danger" },
+    corrupt_document: { text: "💥 Hasarlı Belge / Metin", cls: "pill-danger" },
+    corrupt_archive: { text: "💥 Hasarlı Arşiv (CRC/Başlık)", cls: "pill-danger" },
     trash_or_recovered: { text: "Çöp / Kurtarma klasörü", cls: "pill-warn" },
     empty_file: { text: "0 Bayt (Boş/Bozuk)", cls: "pill-danger" },
   };
@@ -762,11 +760,10 @@
   let currentOffset = 0;
   let selectedIds = new Set();
   let pollTimer = null;
-  let extractTimer = null;
+  let verifyTimer = null;
   let searchTimer = null;
   let activeModalItem = null;
   let knownDiskPaths = new Set();
-  let lastExtractedDir = "";
 
   function showToast(msg, duration = 4500) {
     const el = document.getElementById("toast");
@@ -962,33 +959,55 @@
     showToast("Tarama durduruluyor...");
   }
 
+  async function startFullSystemScan() {
+    const deepVerify = document.getElementById("deepVerify").checked;
+    selectedIds.clear();
+    updateSelectionUI();
+
+    const res = await api("/api/scan/start", {
+      method: "POST",
+      body: JSON.stringify({ full_system: true, deep_verify: deepVerify }),
+    });
+    if (!res.ok) {
+      showToast("Hata: " + (res.message || "Tüm sistem taraması başlatılamadı"));
+      return;
+    }
+    showToast("💻 Tüm MacBook kullanıcı klasörleri taranıyor (Belgeler, Fotoğraflar, Videolar, Arşivler)...");
+    document.getElementById("btnScan").disabled = true;
+    document.getElementById("btnCancel").style.display = "inline-flex";
+    document.getElementById("scanProgress").classList.add("active");
+    document.getElementById("statsBar").style.display = "grid";
+    document.getElementById("resultsSection").style.display = "block";
+
+    clearInterval(pollTimer);
+    pollTimer = setInterval(pollScanStatus, 700);
+    pollScanStatus();
+  }
+
   async function pollScanStatus() {
     const st = await api("/api/scan/status");
     document.getElementById("stProblem").textContent = st.problem_count || 0;
     document.getElementById("stCorrupt").textContent = st.corrupt_count || 0;
     document.getElementById("stTotal").textContent = st.total_media;
-    document.getElementById("stHidden").textContent = st.hidden_count;
-    document.getElementById("stFormat").textContent = st.format_count;
+    document.getElementById("stDocs").textContent = st.doc_count || 0;
+    document.getElementById("stArchives").textContent = st.archive_count || 0;
     document.getElementById("stImages").textContent = st.image_count;
     document.getElementById("stVideos").textContent = st.video_count;
 
     document.getElementById("scanTimer").textContent = `${st.elapsed} sn`;
     document.getElementById("scanHeadline").textContent = st.scanning
-      ? `Taranıyor... (${st.scanned_files} dosya, ${st.problem_count || 0} sorunlu / ${st.total_media} toplam medya)`
-      : `Tarama tamamlandı! (${st.problem_count || 0} açılmayan/görünmeyen medya tespit edildi)`;
+      ? `Taranıyor... (${st.scanned_files} dosya incelendi, ${st.problem_count || 0} sorunlu / ${st.total_media} toplam)`
+      : `Tarama tamamlandı! (${st.total_media} dosya tarandı, ${st.problem_count || 0} sorunlu/erişim engelli bulundu)`;
     document.getElementById("scanSub").textContent = st.scanning
       ? `Şu anki klasör: ${st.current_dir}`
-      : (st.problem_count > 0
-          ? `Finder'da görünmeyen ${st.hidden_count} ve format/uzantı sorunlu ${st.format_count} medya bulundu (${st.appledouble_skipped} ._ çöp dosyası ayıklandı).`
-          : `Sorunlu/gizli dosya bulunmadı; toplam ${st.total_media} normal fotoğraf/video listelendi.`);
+      : `Hasarlı: ${st.corrupt_count || 0} • Gizli/İzin: ${st.hidden_count || 0} • Belge: ${st.doc_count || 0} • Arşiv: ${st.archive_count || 0} • Foto/Video: ${(st.image_count || 0) + (st.video_count || 0)}`;
 
     const hero = document.getElementById("heroExtract");
-    if (!st.scanning && st.problem_count > 0) {
-      document.getElementById("heroTitle").textContent =
-        `⚠️ ${st.problem_count} adet açılmayan / görünmeyen fotoğraf ve video tespit edildi!`;
+    if (!st.scanning && st.total_media > 0) {
+      document.getElementById("heroTitle").textContent = st.problem_count > 0
+        ? `⚠️ ${st.problem_count} sorunlu/erişim engelli dosya tespit edildi (${st.corrupt_count || 0} hasarlı)`
+        : `✅ ${st.total_media} dosyanın tamamı ilk taramadan geçti — isterseniz 2. defa sıkı kontrol yapabilirsiniz`;
       hero.classList.add("active");
-    } else if (!st.scanning) {
-      hero.classList.remove("active");
     }
 
     if (!st.scanning) {
@@ -1058,23 +1077,34 @@
       const card = document.createElement("div");
       card.className = "media-card" + (selectedIds.has(item.id) ? " selected" : "");
 
-      const icon = item.kind === "video" ? "🎬" : "🖼️";
+      const iconMap = { image: "🖼️", video: "🎬", document: "📄", archive: "📦", audio: "🎵" };
+      const icon = iconMap[item.kind] || "📁";
+      const canThumb = item.kind === "image" || item.kind === "video";
+      let verifyBadge = "";
+      if (item.verify_status === "confirmed_ok") {
+        verifyBadge = `<span class="pill pill-green">✅ 2. Kontrol Sağlam</span>`;
+      } else if (item.verify_status === "confirmed_corrupt") {
+        verifyBadge = `<span class="pill pill-danger">❌ 2. Kontrol KESİN HASARLI</span>`;
+      } else if (item.verify_status === "confirmed_inaccessible") {
+        verifyBadge = `<span class="pill pill-warn">🔒 2. Kontrol: İzin/Gizli Sorunu</span>`;
+      }
+
       card.innerHTML = `
         <div class="thumb-wrap" onclick="openModal('${item.id}')">
           <input type="checkbox" class="select-check" ${selectedIds.has(item.id) ? "checked" : ""}
             onclick="event.stopPropagation(); toggleSelect('${item.id}', this.checked)" />
           <span class="kind-badge">${escapeHtml(item.ext.replace('.', '') || item.kind)}</span>
-          <img src="/api/thumb?id=${item.id}" loading="lazy"
-               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
-          <div class="thumb-fallback" style="display:none;">
+          ${canThumb ? `<img src="/api/thumb?id=${item.id}" loading="lazy"
+               onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />` : ""}
+          <div class="thumb-fallback" style="display:${canThumb ? "none" : "flex"};">
             <div class="big-icon">${icon}</div>
-            <div>Önizleme üretilemedi<br/>Tıklayıp inceleyin</div>
+            <div>${escapeHtml(item.ext.toUpperCase() || item.kind)}</div>
           </div>
         </div>
         <div class="card-body">
           <div class="file-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
           <div class="file-path" title="${escapeHtml(item.rel_path)}">${escapeHtml(item.rel_path)}</div>
-          <div class="badges">${renderBadges(item.issues)}</div>
+          <div class="badges">${verifyBadge}${renderBadges(item.issues)}</div>
           <div class="card-footer">
             <span>${formatBytes(item.size)}</span>
             <button class="btn btn-sm" onclick="openModal('${item.id}')">İncele</button>
@@ -1106,8 +1136,8 @@
   function updateSelectionUI() {
     const n = selectedIds.size;
     document.getElementById("selectedInfo").textContent = `${n} dosya seçili`;
-    document.getElementById("btnRescueSelected").disabled = n === 0;
-    document.getElementById("btnConvertSelected").disabled = n === 0;
+    const btn = document.getElementById("btnAccessSelected");
+    if (btn) btn.disabled = n === 0;
   }
 
   function openModal(id) {
@@ -1119,26 +1149,31 @@
     document.getElementById("modalBadges").innerHTML = renderBadges(item.issues);
     document.getElementById("modalPath").textContent = item.path;
     const dt = item.mtime ? new Date(item.mtime * 1000).toLocaleString("tr-TR") : "Bilinmiyor";
-    document.getElementById("modalMeta").textContent = `Boyut: ${formatBytes(item.size)}  •  Tür: ${item.kind === "video" ? "Video" : "Fotoğraf"} (${item.ext})  •  Tarih: ${dt}`;
+    const kindNames = { image: "Fotoğraf", video: "Video", document: "Belge / Metin", archive: "Arşiv", audio: "Ses" };
+    document.getElementById("modalMeta").textContent =
+      `Boyut: ${formatBytes(item.size)}  •  Tür: ${kindNames[item.kind] || item.kind} (${item.ext})  •  Tarih: ${dt}` +
+      (item.verify_detail ? `  •  2. Kontrol: ${item.verify_detail}` : "");
 
     const mediaBox = document.getElementById("modalMedia");
     if (item.kind === "image") {
       mediaBox.innerHTML = `<img src="/api/media?id=${item.id}" alt="${escapeHtml(item.name)}"
-        onerror="this.parentElement.innerHTML='<div style=padding:30px;color:#98a2b8;text-align:center>Bu fotoğraf tarayıcıda doğrudan açılamadı.<br/>Aşağıdaki <strong>JPG Olarak Çevir</strong> veya <strong>Mac\\'e Kurtar</strong> butonunu kullanın.</div>'" />`;
+        onerror="this.parentElement.innerHTML='<div style=padding:30px;color:#98a2b8;text-align:center>Bu fotoğraf tarayıcıda doğrudan açılamadı.</div>'" />`;
+    } else if (item.kind === "video") {
+      mediaBox.innerHTML = `<video controls autoplay preload="metadata" src="/api/media?id=${item.id}"></video>`;
     } else {
-      mediaBox.innerHTML = `<video controls autoplay preload="metadata" src="/api/media?id=${item.id}"></video>
-        ${item.is_format_issue ? '<div style="position:absolute;bottom:10px;background:rgba(0,0,0,0.75);color:#fcd34d;padding:6px 12px;border-radius:8px;font-size:12px;">⚠️ Bu video formatı tarayıcı/QuickTime tarafından oynatılamayabilir. MP4\'e çevirin veya IINA/VLC ile açın.</div>' : ''}`;
+      const iconMap = { document: "📄", archive: "📦", audio: "🎵" };
+      mediaBox.innerHTML = `<div style="padding:40px;text-align:center;color:var(--muted);">
+        <div style="font-size:56px;margin-bottom:10px;">${iconMap[item.kind] || "📁"}</div>
+        <div style="font-size:15px;color:var(--text);font-weight:600;">${escapeHtml(item.name)}</div>
+        <div style="font-size:12.5px;margin-top:6px;">${escapeHtml(item.verify_detail || "Aşağıdan Finder'da gösterebilir veya Mac'te açabilirsiniz.")}</div>
+      </div>`;
     }
 
     const actions = document.getElementById("modalActions");
     actions.innerHTML = `
       <button class="btn" onclick="openInMac('${item.id}', 'reveal')">📂 Finder'da Göster</button>
       <button class="btn" onclick="openInMac('${item.id}', 'play')">▶️ Mac'te Aç</button>
-      ${appTools.iina && item.kind === "video" ? `<button class="btn" onclick="openInMac('${item.id}', 'iina')">🎬 IINA ile Oynat</button>` : ""}
-      ${appTools.vlc && item.kind === "video" ? `<button class="btn" onclick="openInMac('${item.id}', 'vlc')">🟠 VLC ile Oynat</button>` : ""}
-      ${item.is_hidden ? `<button class="btn btn-warn" onclick="unhideSingle('${item.id}')">👁️ Görünür Yap</button>` : ""}
-      <button class="btn btn-success" onclick="rescueSingle('${item.id}')">💾 Mac'e Kurtar</button>
-      <button class="btn btn-primary" onclick="convertSingle('${item.id}')">🔄 ${item.kind === "video" ? "MP4'e Çevir" : "JPG'ye Çevir"}</button>
+      <button class="btn btn-success" onclick="makeSingleAccessible('${item.id}')">🔓 Erişilebilir &amp; Yazılabilir Yap</button>
     `;
 
     document.getElementById("modalBackdrop").classList.add("open");
@@ -1223,73 +1258,85 @@
     }
   }
 
-  async function extractAllProblems() {
-    const profile = document.getElementById("exportProfile").value;
-    const res = await api("/api/extract/start", {
+  async function startStrictVerify(mode = "problems") {
+    const res = await api("/api/verify/start", {
       method: "POST",
-      body: JSON.stringify({ all_problems: true, profile }),
+      body: JSON.stringify({ mode }),
     });
     if (!res.ok) {
-      showToast("⚠️ " + (res.message || "Çıkartma başlatılamadı"));
+      showToast("⚠️ " + (res.message || "2. defa sıkı kontrol başlatılamadı"));
       return;
     }
-    startExtractPolling();
+    document.getElementById("verifyProgress").classList.add("active");
+    document.getElementById("btnCancelVerify").style.display = "inline-flex";
+    clearInterval(verifyTimer);
+    verifyTimer = setInterval(pollVerifyStatus, 500);
+    pollVerifyStatus();
   }
 
-  async function extractSelected(forceConvert = false) {
-    const ids = Array.from(selectedIds);
-    const profile = document.getElementById("exportProfile").value;
-    const res = await api("/api/extract/start", {
-      method: "POST",
-      body: JSON.stringify({ ids, profile, force_convert: forceConvert }),
-    });
-    if (!res.ok) {
-      showToast("⚠️ " + (res.message || "Çıkartma başlatılamadı"));
-      return;
-    }
-    startExtractPolling();
+  async function cancelVerify() {
+    await api("/api/verify/cancel", { method: "POST", body: "{}" });
+    showToast("2. kontrol durduruluyor...");
   }
 
-  function startExtractPolling() {
-    document.getElementById("extractProgress").classList.add("active");
-    document.getElementById("btnOpenExtracted").style.display = "none";
-    document.getElementById("btnCancelExtract").style.display = "inline-flex";
-    clearInterval(extractTimer);
-    extractTimer = setInterval(pollExtractStatus, 600);
-    pollExtractStatus();
-  }
-
-  async function cancelExtract() {
-    await api("/api/extract/cancel", { method: "POST", body: "{}" });
-    showToast("Çıkartma durduruluyor...");
-  }
-
-  async function pollExtractStatus() {
-    const st = await api("/api/extract/status");
+  async function pollVerifyStatus() {
+    const st = await api("/api/verify/status");
     const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
-    document.getElementById("extractFill").style.width = pct + "%";
-    lastExtractedDir = st.dest_dir || "";
+    document.getElementById("verifyFill").style.width = pct + "%";
 
     if (st.running) {
-      document.getElementById("extractHeadline").textContent =
-        `Çıkartılıyor... ${st.done} / ${st.total} (%${pct})`;
-      document.getElementById("extractSub").textContent =
-        `İşlenen dosya: ${st.current_file}  •  Kopyalanan: ${st.copied}  •  Dönüştürülen: ${st.converted}` +
-        (st.failed ? `  •  Atlanan/Hata: ${st.failed}` : "");
+      document.getElementById("verifyHeadline").textContent =
+        `🔬 2. Defa Sıkı Kontrol... ${st.done} / ${st.total} (%${pct})`;
+      document.getElementById("verifySub").textContent =
+        `Kontrol ediliyor: ${st.current_file}  •  ✅ Sağlam: ${st.confirmed_ok}  •  ❌ Kesin Hasarlı: ${st.confirmed_corrupt}  •  🔒 Erişim Sorunu: ${st.confirmed_inaccessible}`;
     } else {
-      clearInterval(extractTimer);
-      document.getElementById("btnCancelExtract").style.display = "none";
-      document.getElementById("btnOpenExtracted").style.display = "inline-flex";
-      document.getElementById("extractHeadline").textContent =
-        `✅ Çıkartma tamamlandı! (${st.copied + st.converted} dosya hazır, ${st.failed} atlandı/hata)`;
-      document.getElementById("extractSub").textContent =
-        `Klasör: ${st.dest_dir}` + (st.messages && st.messages.length ? `  •  Not: ${st.messages[0]}` : "");
-      showToast(`✅ ${st.copied + st.converted} dosya çıkartıldı!`, 6000);
+      clearInterval(verifyTimer);
+      document.getElementById("btnCancelVerify").style.display = "none";
+      document.getElementById("verifyHeadline").textContent =
+        `✅ 2. Defa Sıkı Kontrol Tamamlandı! (${st.done} dosya doğrulandı)`;
+      document.getElementById("verifySub").textContent =
+        `✅ Sağlam & Açılıyor: ${st.confirmed_ok}  •  ❌ Kesin Hasarlı: ${st.confirmed_corrupt}  •  🔒 İzin/Gizli Sorunu (Düzeltilebilir): ${st.confirmed_inaccessible}`;
+      showToast(`🔬 2. Kontrol bitti: ${st.confirmed_ok} sağlam, ${st.confirmed_corrupt} hasarlı, ${st.confirmed_inaccessible} erişim sorunu`, 6000);
+      pollScanStatus();
+      loadItems(true);
     }
   }
 
-  async function openExtractedFolder() {
-    await api("/api/open", { method: "POST", body: JSON.stringify({ mode: "dir", path: lastExtractedDir }) });
+  async function makeAllAccessible() {
+    showToast("⏳ Tüm belge, fotoğraf, video ve arşivler erişilebilir ve yazılabilir yapılıyor...");
+    const res = await api("/api/make-accessible", {
+      method: "POST",
+      body: JSON.stringify({ all_items: true }),
+    });
+    showToast(`🔓 ${res.fixed} dosya erişilebilir & yazılabilir yapıldı!` + (res.failed ? ` (${res.failed} hata)` : ""), 6000);
+    pollScanStatus();
+    loadItems(true);
+  }
+
+  async function makeSelectedAccessible() {
+    const ids = Array.from(selectedIds);
+    const res = await api("/api/make-accessible", {
+      method: "POST",
+      body: JSON.stringify({ ids }),
+    });
+    showToast(`🔓 ${res.fixed} seçili dosya erişilebilir & yazılabilir yapıldı!`);
+    pollScanStatus();
+    loadItems(true);
+  }
+
+  async function makeSingleAccessible(id) {
+    const res = await api("/api/make-accessible", {
+      method: "POST",
+      body: JSON.stringify({ ids: [id] }),
+    });
+    if (res.fixed > 0) {
+      showToast("🔓 Dosya erişilebilir ve yazılabilir yapıldı!");
+      closeModal();
+      pollScanStatus();
+      loadItems(true);
+    } else {
+      showToast("⚠️ " + (res.messages[0] || "İzin değiştirilemedi."));
+    }
   }
 
   // Yeni SSD takıldığında otomatik algıla (her 3 saniyede bir hafif kontrol)
