@@ -549,6 +549,230 @@
       font-size: 12px;
       color: #93c5fd;
     }
+
+    /* Akıllı Arşivleyici & Benzerlik Paneli */
+    .org-card {
+      background: linear-gradient(180deg, rgba(139, 92, 246, 0.08), rgba(24, 28, 37, 0.96) 110px);
+      border: 1.5px solid rgba(139, 92, 246, 0.45);
+      border-radius: var(--radius);
+      padding: 18px;
+      margin-bottom: 18px;
+      display: none;
+    }
+    .org-card.active { display: block; }
+    .org-select {
+      background: #10131b;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      outline: none;
+    }
+    .org-select:focus { border-color: var(--purple); }
+
+    .org-kpis {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+      margin: 14px 0;
+    }
+    .org-kpi {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+    .org-kpi .k-val { font-size: 20px; font-weight: 700; }
+    .org-kpi .k-lbl { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+
+    .org-subtabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin: 14px 0 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+    .org-subtab {
+      padding: 7px 13px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .org-subtab.active {
+      background: var(--purple);
+      border-color: var(--purple);
+      color: #fff;
+    }
+
+    .year-block {
+      background: #131722;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 15px;
+      margin-bottom: 12px;
+    }
+    .year-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .month-block {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+    .month-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      font-weight: 650;
+      margin-bottom: 6px;
+    }
+    .cluster-card {
+      background: var(--surface-2);
+      border: 1px solid #354059;
+      border-radius: 9px;
+      padding: 10px 12px;
+      margin-top: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cluster-card.vacation { border-left: 4px solid #38bdf8; }
+    .cluster-card.event { border-left: 4px solid #a78bfa; }
+    .cluster-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .cluster-name-input {
+      background: #0e121a;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 9px;
+      border-radius: 7px;
+      font-size: 12.5px;
+      font-weight: 600;
+      min-width: 220px;
+      flex: 1;
+      max-width: 360px;
+    }
+    .cluster-name-input:focus { border-color: var(--accent); outline: none; }
+    .mini-thumbs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .mini-thumb {
+      width: 54px;
+      height: 54px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: #0a0d13;
+      border: 1px solid var(--border);
+      cursor: pointer;
+    }
+
+    .dup-group {
+      background: #131722;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+    }
+    .dup-group-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-weight: 650;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .dup-members {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+      gap: 10px;
+    }
+    .dup-member {
+      background: var(--surface);
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .dup-member.keep { border-color: rgba(16, 185, 129, 0.75); }
+    .dup-member.del { border-color: rgba(239, 68, 68, 0.65); opacity: 0.92; }
+    .dup-thumb {
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #090b10;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      overflow: hidden;
+      position: relative;
+    }
+    .dup-thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .dup-body { padding: 8px 10px; display: flex; flex-direction: column; gap: 5px; font-size: 11.5px; }
+
+    .exec-panel {
+      background: #121621;
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      border-radius: 10px;
+      padding: 15px;
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .opt-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 8px 14px;
+    }
+    .opt-check {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--text);
+      cursor: pointer;
+      user-select: none;
+    }
+    .opt-check input { width: 16px; height: 16px; accent-color: var(--success); }
+
+    .fix-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .fix-table th, .fix-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+    }
+    .fix-table th { color: var(--muted); font-weight: 600; background: #131722; }
+    .btn-purple { background: var(--purple); border-color: var(--purple); color: #fff; font-weight: 650; }
+    .btn-purple:hover:not(:disabled) { background: #7c3aed; }
   </style>
 </head>
 <body>
@@ -557,8 +781,8 @@
   <div class="brand">
     <div class="brand-icon">🛡️</div>
     <div>
-      <h1>MacBook &amp; SSD Tam Sağlık ve Erişilebilirlik Kontrolü</h1>
-      <p>Tüm belge, metin, arşiv, fotoğraf ve videoları tarar, 2. defa sıkı kontrol eder ve erişilebilir yapar</p>
+      <h1>MacBook &amp; SSD Tam Sağlık, Benzer Bulucu &amp; Akıllı Arşivleyici</h1>
+      <p>Dosya &amp; klasör tarama, benzer resim tespiti, Silinecekler ayırma, otomatik düzeltme ve Yıl/Ay + Tatil/Etkinlik arşivleme</p>
     </div>
   </div>
   <div class="header-actions">
@@ -652,6 +876,9 @@
       </div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <button class="btn btn-purple" onclick="startSmartAnalyze()" style="padding:10px 16px;font-size:13.5px;">
+        🧠 Akıllı Analiz Et (Benzer Bul, Düzelt &amp; Yıl/Ay/Tatil Arşivle)
+      </button>
       <button class="btn btn-primary" onclick="startStrictVerify('problems')" style="padding:10px 15px;font-size:13.5px;">
         🔬 2. Defa Sıkı Kontrol (Sorunlular)
       </button>
@@ -661,6 +888,116 @@
       <button class="btn btn-success" onclick="makeAllAccessible()" style="padding:10px 16px;font-size:13.5px;">
         🔓 Tümünü Erişilebilir &amp; Yazılabilir Yap
       </button>
+    </div>
+  </div>
+
+  <!-- Akıllı Arşivleyici, Benzer Resim Tespiti & Tatil/Etkinlik Paneli -->
+  <div id="organizerCard" class="org-card">
+    <div class="section-title" style="flex-wrap:wrap;">
+      <span>🧠 Akıllı Arşivle, Benzer Resimleri Ayır (Silinecekler) &amp; Tatil/Etkinlik Kategorile</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label style="font-size:12px;color:var(--muted);">Benzerlik Hassasiyeti:</label>
+        <select id="orgSensitivity" class="org-select">
+          <option value="strict">Sıkı (Neredeyse Aynı)</option>
+          <option value="balanced" selected>Dengeli (Önerilen — Seri Çekim &amp; Kopya)</option>
+          <option value="broad">Geniş (Yakın Açı / Benzer Kare)</option>
+        </select>
+        <button class="btn btn-purple btn-sm" id="btnRunAnalyze" onclick="startSmartAnalyze()">🔍 Analiz Et / Yenile</button>
+      </div>
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+      Tüm dosya ve klasörlerdeki birebir kopyaları ve <strong>görsel benzer resimleri</strong> otomatik tespit edip <code>Silinecekler</code> klasörüne ayırır; kalan tüm dosyaları (<strong>resim ve videolar AYNI klasörde</strong> olacak şekilde) <strong>Yıl / Ay</strong> ve otomatik tespit edilen <strong>Tatil / Etkinlik</strong> klasörlerine arşivleyip sorunlu dosyaları düzeltir.
+    </div>
+
+    <!-- Analiz İlerleme -->
+    <div id="orgAnalyzeProgress" class="extract-progress" style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong id="orgAnalyzeHeadline">Akıllı analiz yapılıyor...</strong>
+        <button class="btn btn-danger btn-sm" id="btnCancelAnalyze" onclick="cancelSmartAnalyze()">⏹ Durdur</button>
+      </div>
+      <div class="prog-track"><div id="orgAnalyzeFill" class="prog-fill"></div></div>
+      <div id="orgAnalyzeSub" style="font-size:12px;color:var(--muted);"></div>
+    </div>
+
+    <!-- Analiz Sonucu ve Önizleme -->
+    <div id="orgPlanArea" style="display:none;">
+      <div class="org-kpis" id="orgKpis"></div>
+
+      <div class="org-subtabs">
+        <button class="org-subtab active" data-otab="archive" onclick="setOrgTab('archive')">📅 Yıl / Ay &amp; Tatil / Etkinlik Planı</button>
+        <button class="org-subtab" data-otab="duplicates" onclick="setOrgTab('duplicates')">🗑️ Silinecekler Önizleme (Benzer &amp; Aynı)</button>
+        <button class="org-subtab" data-otab="fixes" onclick="setOrgTab('fixes')">🛠️ Otomatik Düzeltilecekler</button>
+      </div>
+
+      <div id="orgTabArchive"></div>
+      <div id="orgTabDuplicates" style="display:none;"></div>
+      <div id="orgTabFixes" style="display:none;"></div>
+
+      <!-- Uygulama Ayarları ve Başlatma -->
+      <div class="exec-panel">
+        <div style="font-size:14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span>⚙️ Arşivleme &amp; Otomatik Düzeltme Ayarları</span>
+          <span class="pill pill-green">📷 + 🎥 Resim ve Videolar AYNI Klasörde</span>
+        </div>
+
+        <div class="path-row" style="align-items:center;">
+          <input type="text" id="orgDestDir" placeholder="Hedef arşiv klasörü (örn: ~/Desktop/SSD_Arsiv)" />
+          <button class="btn" onclick="pickArchiveDestFolder()">📁 Hedef Klasör Seç...</button>
+          <select id="orgMode" class="org-select">
+            <option value="copy" selected>🛡️ Güvenli Kopyala (Orijinale Dokunmaz — Önerilen)</option>
+            <option value="move">📦 Taşı / Yerinde Düzenle (Geri Al Destekli)</option>
+          </select>
+        </div>
+
+        <div class="opt-grid">
+          <label class="opt-check">
+            <input type="checkbox" id="optFixAccess" checked />
+            <span>Otomatik tespit edip dosya izin, gizli, kilit &amp; eksik/yanlış uzantıları düzelt</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optFixMedia" checked />
+            <span>Bozuk veya uyumsuz foto/videoları evrensel formata (JPG / MP4) onar ve dönüştür</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optFixDates" checked />
+            <span>Dosya tarihlerini gerçek çekim (EXIF / Video) tarihine eşitle</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optGroupEvents" checked />
+            <span>Aynı tatil &amp; etkinlikteki dosyaları kendi alt klasöründe kategorile</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optIncludeNonMedia" checked />
+            <span>Tüm dosyaları (belge, arşiv, ses, diğer) Yıl/Ay arşivine dahil et</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optIsolateCorrupt" checked />
+            <span>Kurtarılamaz (0 bayt / sıfırlanmış) dosyaları Silinecekler'e ayır</span>
+          </label>
+        </div>
+
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;">
+          <button class="btn btn-success" id="btnExecOrganize" onclick="executeSmartOrganize()" style="padding:11px 18px;font-size:14px;">
+            🚀 Arşivle, Düzelt ve Silinecekler Klasörünü Oluştur
+          </button>
+          <span id="orgExecHint" style="font-size:12px;color:var(--muted);">Hiçbir dosya kalıcı silinmez — fazlalıklar <code>Silinecekler</code> klasörüne ayrılır.</span>
+        </div>
+
+        <!-- Uygulama Canlı İlerleme -->
+        <div id="orgExecProgress" class="extract-progress" style="margin:6px 0 0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <strong id="orgExecHeadline">Arşivleniyor...</strong>
+            <button class="btn btn-danger btn-sm" id="btnCancelExec" onclick="cancelSmartExec()">⏹ Durdur</button>
+          </div>
+          <div class="prog-track"><div id="orgExecFill" class="prog-fill"></div></div>
+          <div id="orgExecSub" style="font-size:12px;color:var(--muted);"></div>
+          <div id="orgExecDoneActions" style="display:none;margin-top:10px;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="openOrgDir('archive')">📂 Arşiv Klasörünü Aç</button>
+            <button class="btn btn-warn btn-sm" onclick="openOrgDir('silinecekler')">🗑️ Silinecekler Klasörünü Aç</button>
+            <button class="btn btn-danger btn-sm" id="btnUndoMove" style="display:none;" onclick="undoLastMove()">↩️ Son Taşımayı Geri Al</button>
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -685,6 +1022,7 @@
         <button class="tab" data-filter="archive" onclick="setFilter('archive')">📦 Arşivler</button>
         <button class="tab" data-filter="image" onclick="setFilter('image')">📷 Fotoğraflar</button>
         <button class="tab" data-filter="video" onclick="setFilter('video')">🎥 Videolar</button>
+        <button class="tab" data-filter="other" onclick="setFilter('other')">📁 Diğer</button>
         <button class="tab" data-filter="all" onclick="setFilter('all')">Tümü</button>
       </div>
       <input type="text" id="searchInput" placeholder="Dosya adı veya klasör ara..." style="max-width:280px;" oninput="debounceLoadItems()" />
@@ -761,9 +1099,21 @@
   let selectedIds = new Set();
   let pollTimer = null;
   let verifyTimer = null;
+  let orgAnalyzeTimer = null;
+  let orgExecTimer = null;
   let searchTimer = null;
   let activeModalItem = null;
   let knownDiskPaths = new Set();
+
+  // Akıllı Arşivleyici Durumu
+  let orgPlan = null;
+  let activeOrgTab = "archive";
+  let dupSubFilter = "all";
+  let customClusterNames = {};
+  let keepOverrides = new Set();
+  let deleteOverrides = new Set();
+  let lastExecDestDir = "";
+  let lastExecSilineceklerDir = "";
 
   function showToast(msg, duration = 4500) {
     const el = document.getElementById("toast");
@@ -793,6 +1143,10 @@
   async function loadDisks() {
     const data = await api("/api/disks");
     appTools = data.tools || {};
+    const destInp = document.getElementById("orgDestDir");
+    if (destInp && !destInp.value && appTools.default_archive_dir) {
+      destInp.value = appTools.default_archive_dir;
+    }
 
     const toolsPill = document.getElementById("toolsStatus");
     const toolsNote = document.getElementById("toolsNote");
@@ -1003,11 +1357,13 @@
       : `Hasarlı: ${st.corrupt_count || 0} • Gizli/İzin: ${st.hidden_count || 0} • Belge: ${st.doc_count || 0} • Arşiv: ${st.archive_count || 0} • Foto/Video: ${(st.image_count || 0) + (st.video_count || 0)}`;
 
     const hero = document.getElementById("heroExtract");
+    const orgCard = document.getElementById("organizerCard");
     if (!st.scanning && st.total_media > 0) {
       document.getElementById("heroTitle").textContent = st.problem_count > 0
         ? `⚠️ ${st.problem_count} sorunlu/erişim engelli dosya tespit edildi (${st.corrupt_count || 0} hasarlı)`
-        : `✅ ${st.total_media} dosyanın tamamı ilk taramadan geçti — isterseniz 2. defa sıkı kontrol yapabilirsiniz`;
+        : `✅ ${st.total_media} dosyanın tamamı ilk taramadan geçti — Akıllı Arşivleme & Benzerlik Tespiti hazır`;
       hero.classList.add("active");
+      if (orgCard) orgCard.classList.add("active");
     }
 
     if (!st.scanning) {
@@ -1077,7 +1433,7 @@
       const card = document.createElement("div");
       card.className = "media-card" + (selectedIds.has(item.id) ? " selected" : "");
 
-      const iconMap = { image: "🖼️", video: "🎬", document: "📄", archive: "📦", audio: "🎵" };
+      const iconMap = { image: "🖼️", video: "🎬", document: "📄", archive: "📦", audio: "🎵", other: "📎" };
       const icon = iconMap[item.kind] || "📁";
       const canThumb = item.kind === "image" || item.kind === "video";
       let verifyBadge = "";
@@ -1140,8 +1496,14 @@
     if (btn) btn.disabled = n === 0;
   }
 
-  function openModal(id) {
-    const item = currentItems.find(i => i.id === id);
+  async function openModal(id) {
+    let item = currentItems.find(i => i.id === id);
+    if (!item) {
+      try {
+        const fetched = await api(`/api/item?id=${encodeURIComponent(id)}`);
+        if (fetched && fetched.id) item = fetched;
+      } catch (_) {}
+    }
     if (!item) return;
     activeModalItem = item;
 
@@ -1149,7 +1511,7 @@
     document.getElementById("modalBadges").innerHTML = renderBadges(item.issues);
     document.getElementById("modalPath").textContent = item.path;
     const dt = item.mtime ? new Date(item.mtime * 1000).toLocaleString("tr-TR") : "Bilinmiyor";
-    const kindNames = { image: "Fotoğraf", video: "Video", document: "Belge / Metin", archive: "Arşiv", audio: "Ses" };
+    const kindNames = { image: "Fotoğraf", video: "Video", document: "Belge / Metin", archive: "Arşiv", audio: "Ses", other: "Diğer Dosya" };
     document.getElementById("modalMeta").textContent =
       `Boyut: ${formatBytes(item.size)}  •  Tür: ${kindNames[item.kind] || item.kind} (${item.ext})  •  Tarih: ${dt}` +
       (item.verify_detail ? `  •  2. Kontrol: ${item.verify_detail}` : "");
@@ -1161,7 +1523,7 @@
     } else if (item.kind === "video") {
       mediaBox.innerHTML = `<video controls autoplay preload="metadata" src="/api/media?id=${item.id}"></video>`;
     } else {
-      const iconMap = { document: "📄", archive: "📦", audio: "🎵" };
+      const iconMap = { document: "📄", archive: "📦", audio: "🎵", other: "📎" };
       mediaBox.innerHTML = `<div style="padding:40px;text-align:center;color:var(--muted);">
         <div style="font-size:56px;margin-bottom:10px;">${iconMap[item.kind] || "📁"}</div>
         <div style="font-size:15px;color:var(--text);font-weight:600;">${escapeHtml(item.name)}</div>
@@ -1336,6 +1698,489 @@
       loadItems(true);
     } else {
       showToast("⚠️ " + (res.messages[0] || "İzin değiştirilemedi."));
+    }
+  }
+
+  // =========================================================================
+  // AKILLI ARŞİVLEYİCİ, BENZER RESİM TESPİTİ & TATİL/ETKİNLİK YÖNETİMİ
+  // =========================================================================
+
+  async function startSmartAnalyze() {
+    const sensitivity = document.getElementById("orgSensitivity").value;
+    const isolateCorrupt = document.getElementById("optIsolateCorrupt").checked;
+    const orgCard = document.getElementById("organizerCard");
+    orgCard.classList.add("active");
+    orgCard.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    const res = await api("/api/organize/analyze", {
+      method: "POST",
+      body: JSON.stringify({ sensitivity, isolate_corrupt: isolateCorrupt }),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "Akıllı analiz başlatılamadı"));
+      return;
+    }
+
+    document.getElementById("btnRunAnalyze").disabled = true;
+    document.getElementById("orgAnalyzeProgress").classList.add("active");
+    document.getElementById("btnCancelAnalyze").style.display = "inline-flex";
+    document.getElementById("orgPlanArea").style.display = "none";
+
+    clearInterval(orgAnalyzeTimer);
+    orgAnalyzeTimer = setInterval(pollSmartAnalyze, 500);
+    pollSmartAnalyze();
+  }
+
+  async function cancelSmartAnalyze() {
+    await api("/api/organize/analyze/cancel", { method: "POST", body: "{}" });
+    showToast("Akıllı analiz durduruluyor...");
+  }
+
+  async function pollSmartAnalyze() {
+    const st = await api("/api/organize/status");
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById("orgAnalyzeFill").style.width = pct + "%";
+
+    if (st.running) {
+      document.getElementById("orgAnalyzeHeadline").textContent = `${st.stage} (%${pct})`;
+      document.getElementById("orgAnalyzeSub").textContent = st.current_file
+        ? `İnceleniyor (${st.done}/${st.total}): ${st.current_file}`
+        : `İşleniyor: ${st.done}/${st.total}`;
+      return;
+    }
+
+    clearInterval(orgAnalyzeTimer);
+    document.getElementById("btnRunAnalyze").disabled = false;
+    document.getElementById("btnCancelAnalyze").style.display = "none";
+
+    if (st.error) {
+      document.getElementById("orgAnalyzeHeadline").textContent = "⚠️ Analiz Hatası: " + st.error;
+      showToast("⚠️ Analiz hatası: " + st.error, 6000);
+      return;
+    }
+
+    if (st.has_plan) {
+      document.getElementById("orgAnalyzeHeadline").textContent = "✅ Akıllı analiz tamamlandı — Plan önizlemesi aşağıda!";
+      const s = st.summary || {};
+      document.getElementById("orgAnalyzeSub").textContent =
+        `${s.total_analyzed || 0} dosya analiz edildi • ${s.delete_total || 0} dosya Silinecekler'e işaretlendi • ${(s.vacation_count || 0) + (s.event_count || 0)} tatil/etkinlik tespit edildi`;
+      await loadOrgPlan();
+    }
+  }
+
+  async function loadOrgPlan() {
+    const data = await api("/api/organize/plan");
+    if (!data || !data.has_plan) return;
+    orgPlan = data;
+    customClusterNames = {};
+    keepOverrides = new Set();
+    deleteOverrides = new Set();
+    document.getElementById("orgPlanArea").style.display = "block";
+    renderOrgAll();
+  }
+
+  function isMarkedForDelete(fid) {
+    if (keepOverrides.has(fid)) return false;
+    if (deleteOverrides.has(fid)) return true;
+    return !!(orgPlan && orgPlan.to_delete_map && orgPlan.to_delete_map[fid]);
+  }
+
+  function toggleMemberDelete(fid) {
+    const inBase = !!(orgPlan && orgPlan.to_delete_map && orgPlan.to_delete_map[fid]);
+    const currentlyDel = isMarkedForDelete(fid);
+    if (currentlyDel) {
+      deleteOverrides.delete(fid);
+      if (inBase) keepOverrides.add(fid);
+    } else {
+      keepOverrides.delete(fid);
+      if (!inBase) deleteOverrides.add(fid);
+    }
+    renderOrgKpis();
+    renderOrgDuplicates();
+  }
+
+  function setOrgTab(tab) {
+    activeOrgTab = tab;
+    document.querySelectorAll(".org-subtab").forEach(el => {
+      el.classList.toggle("active", el.dataset.otab === tab);
+    });
+    document.getElementById("orgTabArchive").style.display = tab === "archive" ? "block" : "none";
+    document.getElementById("orgTabDuplicates").style.display = tab === "duplicates" ? "block" : "none";
+    document.getElementById("orgTabFixes").style.display = tab === "fixes" ? "block" : "none";
+  }
+
+  function renderOrgAll() {
+    renderOrgKpis();
+    renderOrgArchive();
+    renderOrgDuplicates();
+    renderOrgFixes();
+  }
+
+  function renderOrgKpis() {
+    if (!orgPlan) return;
+    const s = orgPlan.summary;
+    // Kullanıcının override'larına göre canlı Silinecekler sayısını hesapla
+    const baseDelIds = Object.keys(orgPlan.to_delete_map || {});
+    const liveDelCount = baseDelIds.filter(id => !keepOverrides.has(id)).length + deleteOverrides.size;
+    const liveKept = Math.max(0, s.total_analyzed - liveDelCount);
+
+    document.getElementById("orgKpis").innerHTML = `
+      <div class="org-kpi" style="border-color:rgba(16,185,129,0.5);">
+        <div class="k-val" style="color:#6ee7b7;">${liveKept}</div>
+        <div class="k-lbl">📦 Yıl/Ay Arşivlenecek (${s.year_count} yıl)</div>
+      </div>
+      <div class="org-kpi" style="border-color:rgba(239,68,68,0.5);">
+        <div class="k-val" style="color:#fca5a5;">${liveDelCount}</div>
+        <div class="k-lbl">🗑️ Silinecekler'e Gidecek (~${formatBytes(s.reclaimable_bytes)})</div>
+      </div>
+      <div class="org-kpi" style="border-color:rgba(245,158,11,0.5);">
+        <div class="k-val" style="color:#fcd34d;">${s.similar_img_count} <span style="font-size:13px;font-weight:500;color:var(--muted);">(${s.similar_group_count} grup)</span></div>
+        <div class="k-lbl">🖼️ Benzer Resim • +${s.exact_dup_count} Birebir Aynı</div>
+      </div>
+      <div class="org-kpi" style="border-color:rgba(56,189,248,0.5);">
+        <div class="k-val" style="color:#7dd3fc;">${s.vacation_count + s.event_count}</div>
+        <div class="k-lbl">🏖️ ${s.vacation_count} Tatil • 🎉 ${s.event_count} Etkinlik</div>
+      </div>
+      <div class="org-kpi" style="border-color:rgba(139,92,246,0.5);">
+        <div class="k-val" style="color:#c4b5fd;">${s.autofix_count}</div>
+        <div class="k-lbl">🛠️ Otomatik Düzeltilecek Dosya</div>
+      </div>
+      <div class="org-kpi">
+        <div class="k-val" style="color:#93c5fd;">${s.dup_folder_count}</div>
+        <div class="k-lbl">📁 Tekrarlayan Klasör (${s.empty_dir_count} boş)</div>
+      </div>
+    `;
+  }
+
+  function onClusterNameChange(cid, val) {
+    customClusterNames[cid] = val;
+  }
+
+  function renderOrgArchive() {
+    const box = document.getElementById("orgTabArchive");
+    if (!orgPlan || !orgPlan.years || !orgPlan.years.length) {
+      box.innerHTML = `<div class="empty-state">Arşivlenecek dosya bulunamadı.</div>`;
+      return;
+    }
+
+    let html = `<div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+      💡 Otomatik tespit edilen <strong>Tatil</strong> ve <strong>Etkinlik</strong> klasörlerinin isimlerini kutucuğa yazarak düzenleyebilirsiniz. Her klasörde <strong>resimler, videolar ve ilgili dosyalar birlikte</strong> tutulur.
+    </div>`;
+
+    orgPlan.years.forEach(y => {
+      html += `
+        <div class="year-block">
+          <div class="year-head">
+            <span>📅 ${escapeHtml(y.year)}</span>
+            <span class="pill pill-blue">${y.total_files} dosya • ${formatBytes(y.total_size)}</span>
+          </div>
+      `;
+      y.months.forEach(m => {
+        const directSummary = m.direct_files > 0
+          ? `<div style="font-size:12px;color:var(--muted);margin-top:4px;">📄 Aylık genel (doğrudan <code>${escapeHtml(y.year)}/${escapeHtml(m.month_folder)}/</code> içinde): <strong>${m.direct_files}</strong> dosya (${m.direct_images} foto, ${m.direct_videos} video${m.direct_other ? `, ${m.direct_other} diğer` : ""} — hepsi aynı klasörde)</div>`
+          : "";
+
+        let clustersHtml = "";
+        (m.clusters || []).forEach(c => {
+          const isVac = c.kind === "vacation";
+          const badge = isVac
+            ? `<span class="pill pill-blue">🏖️ Tatil / Gezi (${c.distinct_days} gün)</span>`
+            : `<span class="pill pill-purple">🎉 Etkinlik</span>`;
+          const placePill = c.place ? `<span class="pill pill-green">📍 ${escapeHtml(c.place)}</span>` : "";
+          const curVal = customClusterNames[c.id] !== undefined ? customClusterNames[c.id] : c.folder_name;
+          const thumbs = (c.sample_ids || []).map(sid =>
+            `<img class="mini-thumb" src="/api/thumb?id=${sid}" loading="lazy" onclick="openModal('${sid}')" onerror="this.style.display='none'" title="Önizlemek için tıklayın" />`
+          ).join("");
+
+          clustersHtml += `
+            <div class="cluster-card ${isVac ? "vacation" : "event"}">
+              <div class="cluster-top">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;flex:1;">
+                  ${badge}
+                  ${placePill}
+                  <input class="cluster-name-input" value="${escapeHtml(curVal)}" oninput="onClusterNameChange('${c.id}', this.value)" title="Klasör adını dilediğiniz gibi değiştirebilirsiniz" />
+                </div>
+                <div style="font-size:12px;color:var(--muted);">
+                  📆 ${escapeHtml(c.date_start)}${c.date_end !== c.date_start ? " → " + escapeHtml(c.date_end) : ""}
+                  • 📷 ${c.image_count} • 🎥 ${c.video_count}${c.other_count ? ` • 📄 ${c.other_count}` : ""}
+                </div>
+              </div>
+              ${thumbs ? `<div class="mini-thumbs">${thumbs}</div>` : ""}
+            </div>
+          `;
+        });
+
+        html += `
+          <div class="month-block">
+            <div class="month-head">
+              <span>📂 ${escapeHtml(m.month_folder)}</span>
+              <span class="pill">${m.total_files} dosya • ${formatBytes(m.total_size)}</span>
+            </div>
+            ${clustersHtml}
+            ${directSummary}
+          </div>
+        `;
+      });
+      html += `</div>`;
+    });
+
+    box.innerHTML = html;
+  }
+
+  function setDupSubFilter(f) {
+    dupSubFilter = f;
+    renderOrgDuplicates();
+  }
+
+  function renderOrgDuplicates() {
+    const box = document.getElementById("orgTabDuplicates");
+    if (!orgPlan) return;
+
+    const simGroups = orgPlan.similar_groups || [];
+    const exGroups = orgPlan.exact_groups || [];
+    const dupFolders = orgPlan.duplicate_folders || [];
+    const emptyDirs = orgPlan.empty_dirs || [];
+
+    let html = `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;justify-content:space-between;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn btn-sm ${dupSubFilter === "all" ? "btn-primary" : ""}" onclick="setDupSubFilter('all')">Tümü (${simGroups.length + exGroups.length} grup)</button>
+          <button class="btn btn-sm ${dupSubFilter === "similar" ? "btn-primary" : ""}" onclick="setDupSubFilter('similar')">🖼️ Benzer Resimler (${simGroups.length})</button>
+          <button class="btn btn-sm ${dupSubFilter === "exact" ? "btn-primary" : ""}" onclick="setDupSubFilter('exact')">📄 Birebir Aynı Dosyalar (${exGroups.length})</button>
+          <button class="btn btn-sm ${dupSubFilter === "folders" ? "btn-primary" : ""}" onclick="setDupSubFilter('folders')">📁 Tekrarlayan Klasörler (${dupFolders.length})</button>
+        </div>
+        <span style="font-size:12px;color:var(--muted);">Her karttaki butona tıklayarak bir dosyanın <strong>Korunacak</strong> veya <strong>Silinecekler</strong> kararını değiştirebilirsiniz.</span>
+      </div>
+    `;
+
+    let groupsToShow = [];
+    if (dupSubFilter === "all" || dupSubFilter === "similar") {
+      groupsToShow = groupsToShow.concat(simGroups);
+    }
+    if (dupSubFilter === "all" || dupSubFilter === "exact") {
+      groupsToShow = groupsToShow.concat(exGroups);
+    }
+
+    if (dupSubFilter !== "folders") {
+      if (!groupsToShow.length) {
+        html += `<div class="empty-state">Bu kategoride benzer veya birebir aynı dosya tespit edilmedi.</div>`;
+      } else {
+        groupsToShow.slice(0, 60).forEach(g => {
+          const isSim = g.type === "similar";
+          html += `
+            <div class="dup-group">
+              <div class="dup-group-head">
+                <span>${isSim ? "🖼️ Benzer Resim Grubu" : "📄 Birebir Aynı Dosya Grubu"} <code>${escapeHtml(g.group_id)}</code></span>
+                <span class="pill ${isSim ? "pill-warn" : "pill-danger"}">${g.members.length} dosya</span>
+              </div>
+              <div class="dup-members">
+          `;
+          g.members.forEach(m => {
+            const del = isMarkedForDelete(m.id);
+            const dimTxt = (m.width && m.height) ? `${m.width}×${m.height} • ` : "";
+            const canThumb = m.kind === "image" || m.kind === "video";
+            const simBadge = m.is_keeper
+              ? `<span class="pill pill-green">⭐ En Kaliteli Asıl</span>`
+              : (isSim ? `<span class="pill pill-warn">%${m.similarity} benzer</span>` : `<span class="pill pill-danger">Birebir Aynı</span>`);
+
+            html += `
+              <div class="dup-member ${del ? "del" : "keep"}">
+                <div class="dup-thumb" onclick="openModal('${m.id}')">
+                  ${canThumb ? `<img src="/api/thumb?id=${m.id}" loading="lazy" onerror="this.style.display='none'" />` : `<div style="font-size:32px;">📄</div>`}
+                </div>
+                <div class="dup-body">
+                  <div class="file-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
+                  <div class="file-path" title="${escapeHtml(m.rel_path)}">${escapeHtml(m.rel_path)}</div>
+                  <div style="color:var(--muted);">${dimTxt}${formatBytes(m.size)}</div>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;margin:2px 0;">${simBadge}</div>
+                  <button class="btn btn-sm ${del ? "btn-danger" : "btn-success"}" style="width:100%;justify-content:center;margin-top:4px;" onclick="toggleMemberDelete('${m.id}')">
+                    ${del ? "🗑️ Silinecekler'e Gidecek (Koru)" : "✅ Arşivde Korunacak (Ayır)"}
+                  </button>
+                </div>
+              </div>
+            `;
+          });
+          html += `</div></div>`;
+        });
+        if (groupsToShow.length > 60) {
+          html += `<div style="font-size:12px;color:var(--muted);text-align:center;margin-top:8px;">İlk 60 grup gösteriliyor — tüm ${groupsToShow.length} grup arşivleme sırasında otomatik işlenecektir.</div>`;
+        }
+      }
+    }
+
+    if (dupSubFilter === "all" || dupSubFilter === "folders") {
+      if (dupFolders.length || emptyDirs.length) {
+        html += `<div class="dup-group" style="margin-top:12px;"><div class="dup-group-head"><span>📁 Tespit Edilen Tekrarlayan &amp; Boş Klasörler</span><span class="pill pill-blue">${dupFolders.length} tekrarlayan • ${emptyDirs.length} boş</span></div>`;
+        if (dupFolders.length) {
+          html += `<table class="fix-table"><thead><tr><th>Tekrarlayan Klasör</th><th>Asıl Klasör</th><th>Dosya / Boyut</th><th>Tespit</th></tr></thead><tbody>`;
+          dupFolders.forEach(df => {
+            html += `<tr>
+              <td><code>${escapeHtml(df.folder)}</code></td>
+              <td><code>${escapeHtml(df.keeper_folder)}</code></td>
+              <td>${df.file_count} dosya (${formatBytes(df.size)})</td>
+              <td>${escapeHtml(df.reason)}</td>
+            </tr>`;
+          });
+          html += `</tbody></table>`;
+        }
+        if (emptyDirs.length) {
+          html += `<div style="font-size:12px;color:var(--muted);margin-top:10px;"><strong>Boş Klasörler (${emptyDirs.length}):</strong> ${emptyDirs.slice(0, 12).map(d => `<code>${escapeHtml(d)}</code>`).join(" ")}</div>`;
+        }
+        html += `</div>`;
+      } else if (dupSubFilter === "folders") {
+        html += `<div class="empty-state">Tekrarlayan veya boş klasör tespit edilmedi.</div>`;
+      }
+    }
+
+    box.innerHTML = html;
+  }
+
+  function renderOrgFixes() {
+    const box = document.getElementById("orgTabFixes");
+    if (!orgPlan) return;
+    const fixes = orgPlan.auto_fix_candidates || [];
+    if (!fixes.length) {
+      box.innerHTML = `<div class="empty-state">✅ Sorunlu / otomatik düzeltme gerektiren dosya bulunmadı! (Tüm tarih ve izinler arşivleme sırasında yine de temiz tutulacaktır.)</div>`;
+      return;
+    }
+
+    let html = `
+      <div style="font-size:12px;color:var(--muted);margin-bottom:10px;">
+        Aşağıdaki <strong>${fixes.length}</strong> dosya arşivleme sırasında otomatik düzeltilecektir (gizli/kilitli bayrak temizleme, eksik/yanlış uzantı onarımı, uyumsuz/hasarlı foto ve videoları evrensel JPG/MP4 yapma).
+      </div>
+      <div style="overflow-x:auto;">
+      <table class="fix-table">
+        <thead><tr><th>Dosya</th><th>Tespit Edilen Sorunlar</th><th>Otomatik Düzeltme</th><th>Hedef Klasör</th></tr></thead>
+        <tbody>
+    `;
+    fixes.slice(0, 150).forEach(f => {
+      const actBadges = (f.planned_actions || []).map(a => `<span class="pill pill-green">🛠️ ${escapeHtml(a)}</span>`).join(" ");
+      html += `
+        <tr>
+          <td><a href="#" style="color:#93c5fd;text-decoration:none;font-weight:600;" onclick="event.preventDefault(); openModal('${f.id}')">${escapeHtml(f.name)}</a><div style="font-size:11px;color:var(--muted);">${escapeHtml(f.rel_path)}</div></td>
+          <td><div class="badges">${renderBadges(f.issues)}</div></td>
+          <td><div class="badges">${actBadges}</div></td>
+          <td><code>${escapeHtml(f.target_dir || "Arşiv")}</code></td>
+        </tr>
+      `;
+    });
+    html += `</tbody></table></div>`;
+    if (fixes.length > 150) {
+      html += `<div style="font-size:12px;color:var(--muted);text-align:center;margin-top:8px;">İlk 150 dosya gösteriliyor — tüm ${fixes.length} dosya otomatik düzeltilecektir.</div>`;
+    }
+    box.innerHTML = html;
+  }
+
+  async function pickArchiveDestFolder() {
+    showToast("📁 Hedef arşiv klasörü seçici açılıyor...");
+    const res = await api("/api/pick-folder", {
+      method: "POST",
+      body: JSON.stringify({ single: true, prompt: "Yıl/Ay Arşiv ve Silinecekler klasörünün oluşturulacağı hedef klasörü seçin:" }),
+    });
+    const paths = res.paths || [];
+    if (paths.length) {
+      document.getElementById("orgDestDir").value = paths[0];
+      showToast("✅ Hedef klasör seçildi: " + paths[0]);
+    }
+  }
+
+  async function executeSmartOrganize() {
+    if (!orgPlan) {
+      showToast("Önce 'Akıllı Analiz Et' butonuna tıklayın.");
+      return;
+    }
+    const mode = document.getElementById("orgMode").value;
+    const destDir = document.getElementById("orgDestDir").value.trim();
+    if (mode === "move") {
+      const okMove = confirm(
+        "TAŞIMA MODU seçildi: Dosyalar orijinal konumlarından hedef Yıl/Ay/Etkinlik klasörlerine, tekrarlayan/benzer dosyalar ise 'Silinecekler' klasörüne TAŞINACAK.\n\n" +
+        "Hiçbir dosya kalıcı silinmez ve işlem sonrası 'Geri Al' butonu aktif olur. Devam edilsin mi?"
+      );
+      if (!okMove) return;
+    }
+
+    const payload = {
+      dest_dir: destDir,
+      mode,
+      auto_fix_access: document.getElementById("optFixAccess").checked,
+      auto_fix_media: document.getElementById("optFixMedia").checked,
+      fix_exif_dates: document.getElementById("optFixDates").checked,
+      group_events: document.getElementById("optGroupEvents").checked,
+      include_non_media: document.getElementById("optIncludeNonMedia").checked,
+      isolate_corrupt: document.getElementById("optIsolateCorrupt").checked,
+      custom_cluster_names: customClusterNames,
+      keep_overrides: Array.from(keepOverrides),
+      delete_overrides: Array.from(deleteOverrides),
+    };
+
+    const res = await api("/api/organize/execute", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "Arşivleme başlatılamadı"));
+      return;
+    }
+
+    document.getElementById("btnExecOrganize").disabled = true;
+    document.getElementById("orgExecProgress").classList.add("active");
+    document.getElementById("btnCancelExec").style.display = "inline-flex";
+    document.getElementById("orgExecDoneActions").style.display = "none";
+
+    clearInterval(orgExecTimer);
+    orgExecTimer = setInterval(pollSmartExec, 500);
+    pollSmartExec();
+  }
+
+  async function cancelSmartExec() {
+    await api("/api/organize/execute/cancel", { method: "POST", body: "{}" });
+    showToast("Arşivleme durduruluyor...");
+  }
+
+  async function pollSmartExec() {
+    const st = await api("/api/organize/exec/status");
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById("orgExecFill").style.width = pct + "%";
+    lastExecDestDir = st.dest_dir || lastExecDestDir;
+    lastExecSilineceklerDir = st.silinecekler_dir || lastExecSilineceklerDir;
+
+    if (st.running) {
+      document.getElementById("orgExecHeadline").textContent =
+        `🚀 Arşivleniyor ve Düzeltiliyor... ${st.done} / ${st.total} (%${pct})`;
+      document.getElementById("orgExecSub").textContent =
+        `İşleniyor: ${st.current_file}  •  📦 Arşivlenen: ${st.archived}  •  🗑️ Silinecekler: ${st.moved_to_delete}  •  🛠️ Düzeltilen: ${st.auto_fixed}` +
+        (st.failed ? `  •  ⚠️ Hata: ${st.failed}` : "");
+      return;
+    }
+
+    clearInterval(orgExecTimer);
+    document.getElementById("btnExecOrganize").disabled = false;
+    document.getElementById("btnCancelExec").style.display = "none";
+    document.getElementById("orgExecHeadline").textContent =
+      `✅ Tamamlandı! (${st.archived} arşivlendi • ${st.moved_to_delete} Silinecekler'e ayrıldı • ${st.auto_fixed} otomatik düzeltildi)`;
+    document.getElementById("orgExecSub").textContent =
+      `Arşiv: ${st.dest_dir}  •  Silinecekler: ${st.silinecekler_dir}` +
+      (st.failed ? `  •  ⚠️ ${st.failed} hata (${(st.messages || [])[0] || ""})` : "");
+    const doneActions = document.getElementById("orgExecDoneActions");
+    doneActions.style.display = "flex";
+    document.getElementById("btnUndoMove").style.display = st.can_undo ? "inline-flex" : "none";
+    showToast(`✅ Arşivleme tamamlandı! ${st.archived} dosya arşivlendi, ${st.moved_to_delete} dosya Silinecekler klasörüne ayrıldı.`, 7000);
+  }
+
+  async function openOrgDir(which) {
+    const targetPath = which === "silinecekler" ? lastExecSilineceklerDir : lastExecDestDir;
+    if (!targetPath) return;
+    await api("/api/open", { method: "POST", body: JSON.stringify({ mode: "dir", path: targetPath }) });
+  }
+
+  async function undoLastMove() {
+    if (!confirm("Son taşıma işlemi geri alınıp dosyalar eski yerlerine taşınsın mı?")) return;
+    const res = await api("/api/organize/undo", { method: "POST", body: "{}" });
+    if (res.ok) {
+      showToast(`↩️ ${res.message}`, 6000);
+      document.getElementById("btnUndoMove").style.display = "none";
+    } else {
+      showToast("⚠️ " + (res.message || "Geri alma başarısız"), 6000);
     }
   }
 

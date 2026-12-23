@@ -37,4 +37,10 @@ cd ~/ssd-fixer && git pull && ./MacBook_Kurulum.command
   - **Hızlı Paketle (0 Kayıp Remux):** Uygun videolarda yeniden kodlamadan saniyeler içinde MP4'e paketler.
   - **Kurgu / Pro:** `PNG` + `Apple ProRes 422 MOV`.
   - **Kayıpsız Fotoğraf:** `PNG` + Evrensel `MP4`.
-- **Güvenli:** Orijinal SSD'deki hiçbir dosyayı silmez; çıkartılan dosyaları `~/Desktop/SSD_Kurtarilanlar/Cikartilan_Medyalar` klasörüne kaydeder.
+- **Akıllı Arşivleme, Benzer Resim Tespiti & Tatil/Etkinlik Kategorileme:**
+  - **Otomatik Benzer Resim & Tekrarlayan Dosya/Klasör Tespiti:** Tüm resimlerdeki görsel benzerleri (128-bit algısal dHash + renk doğrulaması), tüm dosya türlerindeki birebir kopyaları (SHA-256) ve tekrarlayan klasörleri otomatik tespit eder; en yüksek çözünürlüklü/kaliteli asıl dosyayı korur.
+  - **`Silinecekler` Klasörü (Sıfır Risk):** Hiçbir dosyayı kalıcı silmez; birebir kopyaları, benzer resimleri ve kurtarılamaz 0-bayt/sıfırlanmış dosyaları `Silinecekler/` klasörüne ayırıp nedenleriyle birlikte `SILINECEKLER_RAPORU.txt` üretir.
+  - **Yıl / Ay Arşivleme & Tatil / Etkinlik Gruplama:** EXIF, video metadata, dosya adı ve GPS (çevrimdışı Türkiye + dünya şehir/tatil beldesi rehberi) ile dosyaları `Yıl / Ay` ve aynı `Tatil` / `Etkinlik` klasörlerinde toplar; isimleri önizlemede düzenlenebilir.
+  - **Video ve Resimler Aynı Klasörde:** Tüm dosya türleri için fotoğraflar ve videolar ayrı klasörlere bölünmeden aynı yıl/ay/etkinlik klasöründe birlikte arşivlenir.
+  - **Otomatik Dosya Düzeltme:** Arşivleme sırasında gizli/kilitli/izin sorunlarını, eksik/yanlış uzantıları, uyumsuz/hasarlı foto ve videoları (JPG/MP4) ve EXIF çekim tarihlerini tek tıkla otomatik düzeltir (Taşıma modunda Geri Al destekli).
+- **Güvenli:** Varsayılan **Güvenli Kopyala** modunda orijinal SSD'deki hiçbir dosyayı silmez; çıkartılan/arşivlenen dosyaları `~/Desktop/SSD_Arsiv` veya `~/Desktop/SSD_Kurtarilanlar` klasörüne kaydeder.

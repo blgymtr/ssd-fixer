@@ -32,20 +32,27 @@ IS_MAC = platform.system() == "Darwin"
 IS_WIN = platform.system() == "Windows"
 
 BASE_DIR = Path(__file__).resolve().parent
+if str(BASE_DIR) not in sys.path:
+    sys.path.insert(0, str(BASE_DIR))
+
+from organizer import ArchiveExecutor, HAS_PIL, SmartAnalyzer  # noqa: E402
+
 UI_DIR = BASE_DIR / "ui"
 CACHE_DIR = Path(tempfile.gettempdir()) / "ssd_medya_kurtarici_cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
 DEFAULT_RESCUE_DIR = Path.home() / "Desktop" / "SSD_Kurtarilanlar"
+DEFAULT_ARCHIVE_DIR = Path.home() / "Desktop" / "SSD_Arsiv"
 
 # Desteklenen fotoğraf ve video uzantıları
 NATIVE_IMAGE_EXTS = {
-    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".avif"
+    ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".avif", ".jfif", ".jpe", ".ico"
 }
 CONVERT_IMAGE_EXTS = {
     ".heic", ".heif", ".tif", ".tiff", ".dng", ".cr2", ".cr3", ".nef",
-    ".arw", ".orf", ".rw2", ".raf", ".pef", ".srw", ".psd", ".jp2"
+    ".arw", ".orf", ".rw2", ".raf", ".pef", ".srw", ".psd", ".jp2", ".raw"
 }
+JUNK_FILE_NAMES = {"thumbs.db", "desktop.ini", ".ds_store", ".localized", "icon\r"}
 ALL_IMAGE_EXTS = NATIVE_IMAGE_EXTS | CONVERT_IMAGE_EXTS
 
 NATIVE_VIDEO_EXTS = {
@@ -165,7 +172,9 @@ def check_available_tools():
         "avconvert": shutil.which("avconvert") is not None,
         "vlc": Path("/Applications/VLC.app").exists() if IS_MAC else False,
         "iina": Path("/Applications/IINA.app").exists() if IS_MAC else False,
+        "pillow": HAS_PIL,
         "default_rescue_dir": str(DEFAULT_RESCUE_DIR),
+        "default_archive_dir": str(DEFAULT_ARCHIVE_DIR),
     }
     return tools
 
@@ -512,21 +521,36 @@ def list_quick_folders():
     return folders
 
 
-def pick_folders_native():
-    """macOS'ta yerel Finder klasör seçicisini açar (çoklu seçim destekli)."""
+def pick_folders_native(single=False, prompt_text=None):
+    """macOS'ta yerel Finder klasör seçicisini açar (çoklu veya tekli seçim destekli)."""
     if IS_MAC:
-        script = (
-            'try\n'
-            '  set chosen to choose folder with prompt "Taranacak fotoğraf/video klasörlerini seçin (Command ile birden fazla seçebilirsiniz):" with multiple selections allowed\n'
-            '  set out to ""\n'
-            '  repeat with f in chosen\n'
-            '    set out to out & POSIX path of f & linefeed\n'
-            '  end repeat\n'
-            '  return out\n'
-            'on error\n'
-            '  return ""\n'
-            'end try'
+        msg = prompt_text or (
+            "Hedef arşiv klasörünü seçin:"
+            if single
+            else "Taranacak fotoğraf/video klasörlerini seçin (Command ile birden fazla seçebilirsiniz):"
         )
+        if single:
+            script = (
+                'try\n'
+                f'  set chosen to choose folder with prompt "{msg}"\n'
+                '  return POSIX path of chosen\n'
+                'on error\n'
+                '  return ""\n'
+                'end try'
+            )
+        else:
+            script = (
+                'try\n'
+                f'  set chosen to choose folder with prompt "{msg}" with multiple selections allowed\n'
+                '  set out to ""\n'
+                '  repeat with f in chosen\n'
+                '    set out to out & POSIX path of f & linefeed\n'
+                '  end repeat\n'
+                '  return out\n'
+                'on error\n'
+                '  return ""\n'
+                'end try'
+            )
         rc, out, _ = run_cmd(["osascript", "-e", script], timeout=120)
         if rc == 0 and out:
             paths = [line.strip().rstrip("/") for line in out.decode("utf-8", errors="ignore").splitlines() if line.strip()]
@@ -554,9 +578,11 @@ class ScanManager:
         self.target_path = ""
         self.target_paths = []
         self.deep_verify = False
+        self.include_other = True
         self.scanned_files = 0
         self.scanned_dirs = 0
         self.appledouble_skipped = 0
+        self.empty_dirs = []
         self.errors = []
         self.items = []
         self.items_by_id = {}
@@ -564,7 +590,7 @@ class ScanManager:
         self.finished_at = 0.0
         self.current_dir = ""
 
-    def start_scan(self, target_paths, deep_verify=False):
+    def start_scan(self, target_paths, deep_verify=False, include_other=True):
         if isinstance(target_paths, str):
             target_paths = [target_paths]
         clean_paths = []
@@ -586,9 +612,11 @@ class ScanManager:
             self.target_paths = [str(p) for p in clean_paths]
             self.target_path = self.target_paths[0]
             self.deep_verify = bool(deep_verify)
+            self.include_other = bool(include_other)
             self.scanned_files = 0
             self.scanned_dirs = 0
             self.appledouble_skipped = 0
+            self.empty_dirs = []
             self.errors = []
             self.items = []
             self.items_by_id = {}
@@ -636,17 +664,20 @@ class ScanManager:
                 self.errors.append(f"Okunamadı ({current}): {e}")
             return
 
+        real_entries = 0
         for entry in entries:
             if self.cancel_requested:
                 return
             name = entry.name
             name_lower = name.lower()
 
-            # AppleDouble (._dosya) ve .DS_Store çöp dosyalarını ayır
-            if name.startswith("._") or name == ".DS_Store":
+            # AppleDouble (._dosya) ve sistem çöp dosyalarını ayır
+            if name.startswith("._") or name_lower in JUNK_FILE_NAMES:
                 with self.lock:
                     self.appledouble_skipped += 1
                 continue
+
+            real_entries += 1
 
             try:
                 is_dir = entry.is_dir(follow_symlinks=False)
@@ -703,7 +734,11 @@ class ScanManager:
                         issues.append("extension_missing")
 
             if not kind:
-                continue
+                if self.include_other and not name_lower.endswith((".tmp", ".part", ".crdownload", ".ssd_fixer_undo.json")):
+                    kind = "other"
+                    detected_ext = ext
+                else:
+                    continue
 
             try:
                 st = entry.stat(follow_symlinks=False)
@@ -787,6 +822,10 @@ class ScanManager:
                 self.items.append(item)
                 self.items_by_id[file_id] = item
 
+        if real_entries == 0 and current != root_path:
+            with self.lock:
+                self.empty_dirs.append(str(current))
+
     def status(self):
         with self.lock:
             problem_count = sum(1 for i in self.items if i["is_problem"])
@@ -798,6 +837,7 @@ class ScanManager:
             doc_count = sum(1 for i in self.items if i["kind"] == "document")
             archive_count = sum(1 for i in self.items if i["kind"] == "archive")
             audio_count = sum(1 for i in self.items if i["kind"] == "audio")
+            other_count = sum(1 for i in self.items if i["kind"] == "other")
             trash_count = sum(1 for i in self.items if "trash_or_recovered" in i["issues"])
             return {
                 "scanning": self.scanning,
@@ -807,6 +847,7 @@ class ScanManager:
                 "scanned_files": self.scanned_files,
                 "scanned_dirs": self.scanned_dirs,
                 "appledouble_skipped": self.appledouble_skipped,
+                "empty_dir_count": len(self.empty_dirs),
                 "total_media": len(self.items),
                 "problem_count": problem_count,
                 "corrupt_count": corrupt_count,
@@ -817,6 +858,7 @@ class ScanManager:
                 "doc_count": doc_count,
                 "archive_count": archive_count,
                 "audio_count": audio_count,
+                "other_count": other_count,
                 "trash_count": trash_count,
                 "errors_count": len(self.errors),
                 "errors": self.errors[:20],
@@ -825,6 +867,8 @@ class ScanManager:
 
 
 SCANNER = ScanManager()
+ANALYZER = SmartAnalyzer(CACHE_DIR)
+ARCHIVER = ArchiveExecutor()
 
 
 class StrictVerifyManager:
@@ -1371,8 +1415,8 @@ def rescue_items_to_mac(item_ids, dest_dir_str=None):
         if "extension_missing" in item["issues"] and not clean_name.lower().endswith(item["ext"]):
             clean_name += item["ext"]
 
-        sub_folder = "Fotograflar" if item["kind"] == "image" else "Videolar"
-        out_dir = dest_root / sub_folder
+        # Video ve resimler aynı klasörde kurtarılır
+        out_dir = dest_root
         out_dir.mkdir(parents=True, exist_ok=True)
 
         dst = out_dir / clean_name
@@ -1443,7 +1487,7 @@ def convert_items_to_mac_format(item_ids, dest_dir_str=None, profile="universal"
         clean_stem = src.stem.lstrip(".") or f"medya_{fid}"
 
         if item["kind"] == "image":
-            out_dir = dest_root / "Fotograflar"
+            out_dir = dest_root
             out_dir.mkdir(parents=True, exist_ok=True)
             want_png = profile in ("editing", "png")
             out_ext = ".png" if want_png else ".jpg"
@@ -1487,7 +1531,7 @@ def convert_items_to_mac_format(item_ids, dest_dir_str=None, profile="universal"
                 results["messages"].append(f"{src.name}: {last_img_err or 'Fotoğraf onarılamadı/dönüştürülemedi.'}")
 
         elif item["kind"] == "video":
-            out_dir = dest_root / "Videolar"
+            out_dir = dest_root
             out_dir.mkdir(parents=True, exist_ok=True)
             out_ext = ".mov" if profile == "editing" else ".mp4"
             out_file = out_dir / f"{clean_stem}{out_ext}"
@@ -1699,6 +1743,29 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/extract/status":
             return self._send_json(EXTRACTOR.status())
 
+        if path == "/api/organize/status":
+            return self._send_json(ANALYZER.status())
+
+        if path == "/api/organize/plan":
+            plan = ANALYZER.get_plan()
+            if not plan:
+                return self._send_json({"has_plan": False})
+            return self._send_json({
+                "has_plan": True,
+                "summary": plan["summary"],
+                "years": plan["years"],
+                "clusters": plan["clusters"],
+                "exact_groups": plan["exact_groups"],
+                "similar_groups": plan["similar_groups"],
+                "duplicate_folders": plan["duplicate_folders"],
+                "empty_dirs": plan["empty_dirs"],
+                "auto_fix_candidates": plan["auto_fix_candidates"],
+                "to_delete_map": plan["to_delete_map"],
+            })
+
+        if path == "/api/organize/exec/status":
+            return self._send_json(ARCHIVER.status())
+
         if path == "/api/items":
             flt = qs.get("filter", ["problem"])[0]
             q = qs.get("q", [""])[0].strip().lower()
@@ -1726,6 +1793,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 items = [i for i in items if i["kind"] == "archive"]
             elif flt == "audio":
                 items = [i for i in items if i["kind"] == "audio"]
+            elif flt == "other":
+                items = [i for i in items if i["kind"] == "other"]
             elif flt == "trash":
                 items = [i for i in items if "trash_or_recovered" in i["issues"]]
 
@@ -1735,6 +1804,17 @@ class AppHandler(BaseHTTPRequestHandler):
             total = len(items)
             page = items[offset: offset + limit]
             return self._send_json({"total": total, "offset": offset, "items": page})
+
+        if path == "/api/item":
+            fid = qs.get("id", [""])[0]
+            item = SCANNER.items_by_id.get(fid)
+            if not item:
+                plan = ANALYZER.get_plan()
+                if plan:
+                    item = plan["items_snapshot"].get(fid)
+            if not item:
+                return self._send_json({"error": "Bulunamadı"}, HTTPStatus.NOT_FOUND)
+            return self._send_json(item)
 
         if path == "/api/thumb":
             fid = qs.get("id", [""])[0]
@@ -1772,11 +1852,14 @@ class AppHandler(BaseHTTPRequestHandler):
             return self._send_json({"error": "Geçersiz JSON"}, HTTPStatus.BAD_REQUEST)
 
         if path == "/api/pick-folder":
-            picked = pick_folders_native()
+            single = bool(body.get("single", False))
+            prompt_text = body.get("prompt")
+            picked = pick_folders_native(single=single, prompt_text=prompt_text)
             return self._send_json({"ok": True, "paths": picked})
 
         if path == "/api/scan/start":
-            if body.get("full_system"):
+            full_sys = bool(body.get("full_system"))
+            if full_sys:
                 paths = get_full_system_user_paths()
             else:
                 paths = body.get("paths")
@@ -1784,8 +1867,41 @@ class AppHandler(BaseHTTPRequestHandler):
                     single = body.get("path", "").strip()
                     paths = [single] if single else []
             deep_verify = bool(body.get("deep_verify", False))
-            ok, msg = SCANNER.start_scan(paths, deep_verify=deep_verify)
+            ok, msg = SCANNER.start_scan(paths, deep_verify=deep_verify, include_other=(not full_sys))
             return self._send_json({"ok": ok, "message": msg, "paths": paths}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/organize/analyze":
+            sensitivity = body.get("sensitivity", "balanced")
+            isolate_corrupt = bool(body.get("isolate_corrupt", True))
+            with SCANNER.lock:
+                items_copy = list(SCANNER.items)
+                empty_dirs_copy = list(SCANNER.empty_dirs)
+                roots_copy = list(SCANNER.target_paths)
+            ok, msg = ANALYZER.start(
+                items_copy,
+                empty_dirs=empty_dirs_copy,
+                scanned_roots=roots_copy,
+                sensitivity=sensitivity,
+                isolate_corrupt=isolate_corrupt,
+            )
+            return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/organize/analyze/cancel":
+            ANALYZER.cancel()
+            return self._send_json({"ok": True})
+
+        if path == "/api/organize/execute":
+            plan = ANALYZER.get_plan()
+            ok, msg = ARCHIVER.start(plan, body)
+            return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/organize/execute/cancel":
+            ARCHIVER.cancel()
+            return self._send_json({"ok": True})
+
+        if path == "/api/organize/undo":
+            res = ARCHIVER.undo_last_move()
+            return self._send_json(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
 
         if path == "/api/verify/start":
             mode = body.get("mode", "problems")  # problems | all
