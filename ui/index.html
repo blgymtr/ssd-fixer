@@ -773,6 +773,157 @@
     .fix-table th { color: var(--muted); font-weight: 600; background: #131722; }
     .btn-purple { background: var(--purple); border-color: var(--purple); color: #fff; font-weight: 650; }
     .btn-purple:hover:not(:disabled) { background: #7c3aed; }
+
+    /* 5-Sekmeli Ana Gezinme Çubuğu */
+    .workspace-nav {
+      background: #131722;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 24px;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      position: sticky;
+      top: 66px;
+      z-index: 25;
+    }
+    .nav-btn {
+      padding: 8px 15px;
+      border-radius: 9px;
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      transition: all 0.14s ease;
+    }
+    .nav-btn:hover { color: var(--text); border-color: #4b5a7c; }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(59, 130, 246, 0.25), rgba(139, 92, 246, 0.28));
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .view-pane { display: none; }
+    .view-pane.active { display: block; }
+
+    /* Çevrimdışı GPS Harita & Zaman Çizelgesi */
+    .map-wrap {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 12px;
+      margin-bottom: 14px;
+    }
+    .map-svg {
+      width: 100%;
+      height: auto;
+      max-height: 360px;
+      display: block;
+      border-radius: 8px;
+      background: radial-gradient(circle at 50% 45%, #13223b 0%, #09111f 100%);
+    }
+    .map-pin { cursor: pointer; transition: transform 0.15s; }
+    .map-pin:hover circle.pin-dot { fill: #fbbf24; r: 8; }
+    .timeline-strip {
+      display: flex;
+      gap: 8px;
+      overflow-x: auto;
+      padding: 8px 2px 12px;
+    }
+    .tl-item {
+      min-width: 170px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: border-color 0.14s;
+    }
+    .tl-item:hover { border-color: var(--accent); }
+
+    /* Checkpoint Banner */
+    .cp-banner {
+      display: none;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1px solid rgba(245, 158, 11, 0.48);
+      border-radius: 9px;
+      padding: 10px 13px;
+      font-size: 12.5px;
+      color: #fde68a;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .cp-banner.show { display: flex; }
+
+    /* Disk Doluluk & SSD Sağlık */
+    .health-hero {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      background: #121723;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 16px 18px;
+      margin-top: 14px;
+    }
+    .health-ring {
+      width: 96px;
+      height: 96px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 26px;
+      font-weight: 800;
+      border: 6px solid var(--success);
+      flex-shrink: 0;
+    }
+    .health-ring.warning { border-color: var(--warn); color: #fcd34d; }
+    .health-ring.critical { border-color: var(--danger); color: #fca5a5; }
+    .health-ring.healthy { border-color: var(--success); color: #6ee7b7; }
+
+    .stacked-bar {
+      width: 100%;
+      height: 24px;
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      background: #0d111a;
+      border: 1px solid var(--border);
+      margin: 10px 0;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: minmax(180px, 1.3fr) 2fr auto;
+      gap: 10px;
+      align-items: center;
+      padding: 6px 0;
+      border-bottom: 1px solid rgba(44, 52, 70, 0.5);
+      font-size: 12px;
+    }
+    .mini-bar-bg {
+      height: 10px;
+      background: #0f131d;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .mini-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #3b82f6, #8b5cf6);
+      border-radius: 999px;
+    }
+    .two-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 14px;
+    }
   </style>
 </head>
 <body>
@@ -791,7 +942,16 @@
   </div>
 </header>
 
+<nav class="workspace-nav">
+  <button class="nav-btn active" data-view="scan" onclick="switchView('scan')">🔍 1. Tarama &amp; Sağlık</button>
+  <button class="nav-btn" data-view="organize" onclick="switchView('organize')">🧠 2. Akıllı Arşiv, Benzerler &amp; Harita</button>
+  <button class="nav-btn" data-view="diff" onclick="switchView('diff')">🔄 3. İki Disk Karşılaştır &amp; Eşitle</button>
+  <button class="nav-btn" data-view="compress" onclick="switchView('compress')">🗜️ 4. Video Sıkıştır (Yer Aç)</button>
+  <button class="nav-btn" data-view="health" onclick="switchView('health')">📊 5. Disk Doluluk &amp; SSD Sağlık</button>
+</nav>
+
 <div class="container">
+<div id="viewScan" class="view-pane active">
   <!-- 1. SSD ve Klasör Seçimi -->
   <div class="card">
     <div class="section-title">
@@ -876,8 +1036,8 @@
       </div>
     </div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <button class="btn btn-purple" onclick="startSmartAnalyze()" style="padding:10px 16px;font-size:13.5px;">
-        🧠 Akıllı Analiz Et (Benzer Bul, Düzelt &amp; Yıl/Ay/Tatil Arşivle)
+      <button class="btn btn-purple" onclick="switchView('organize'); startSmartAnalyze();" style="padding:10px 16px;font-size:13.5px;">
+        🧠 Akıllı Analiz Et (Benzer Foto/Video, Bulanık, Düzelt &amp; Arşivle) →
       </button>
       <button class="btn btn-primary" onclick="startStrictVerify('problems')" style="padding:10px 15px;font-size:13.5px;">
         🔬 2. Defa Sıkı Kontrol (Sorunlular)
@@ -888,116 +1048,6 @@
       <button class="btn btn-success" onclick="makeAllAccessible()" style="padding:10px 16px;font-size:13.5px;">
         🔓 Tümünü Erişilebilir &amp; Yazılabilir Yap
       </button>
-    </div>
-  </div>
-
-  <!-- Akıllı Arşivleyici, Benzer Resim Tespiti & Tatil/Etkinlik Paneli -->
-  <div id="organizerCard" class="org-card">
-    <div class="section-title" style="flex-wrap:wrap;">
-      <span>🧠 Akıllı Arşivle, Benzer Resimleri Ayır (Silinecekler) &amp; Tatil/Etkinlik Kategorile</span>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <label style="font-size:12px;color:var(--muted);">Benzerlik Hassasiyeti:</label>
-        <select id="orgSensitivity" class="org-select">
-          <option value="strict">Sıkı (Neredeyse Aynı)</option>
-          <option value="balanced" selected>Dengeli (Önerilen — Seri Çekim &amp; Kopya)</option>
-          <option value="broad">Geniş (Yakın Açı / Benzer Kare)</option>
-        </select>
-        <button class="btn btn-purple btn-sm" id="btnRunAnalyze" onclick="startSmartAnalyze()">🔍 Analiz Et / Yenile</button>
-      </div>
-    </div>
-    <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
-      Tüm dosya ve klasörlerdeki birebir kopyaları ve <strong>görsel benzer resimleri</strong> otomatik tespit edip <code>Silinecekler</code> klasörüne ayırır; kalan tüm dosyaları (<strong>resim ve videolar AYNI klasörde</strong> olacak şekilde) <strong>Yıl / Ay</strong> ve otomatik tespit edilen <strong>Tatil / Etkinlik</strong> klasörlerine arşivleyip sorunlu dosyaları düzeltir.
-    </div>
-
-    <!-- Analiz İlerleme -->
-    <div id="orgAnalyzeProgress" class="extract-progress" style="margin-bottom:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <strong id="orgAnalyzeHeadline">Akıllı analiz yapılıyor...</strong>
-        <button class="btn btn-danger btn-sm" id="btnCancelAnalyze" onclick="cancelSmartAnalyze()">⏹ Durdur</button>
-      </div>
-      <div class="prog-track"><div id="orgAnalyzeFill" class="prog-fill"></div></div>
-      <div id="orgAnalyzeSub" style="font-size:12px;color:var(--muted);"></div>
-    </div>
-
-    <!-- Analiz Sonucu ve Önizleme -->
-    <div id="orgPlanArea" style="display:none;">
-      <div class="org-kpis" id="orgKpis"></div>
-
-      <div class="org-subtabs">
-        <button class="org-subtab active" data-otab="archive" onclick="setOrgTab('archive')">📅 Yıl / Ay &amp; Tatil / Etkinlik Planı</button>
-        <button class="org-subtab" data-otab="duplicates" onclick="setOrgTab('duplicates')">🗑️ Silinecekler Önizleme (Benzer &amp; Aynı)</button>
-        <button class="org-subtab" data-otab="fixes" onclick="setOrgTab('fixes')">🛠️ Otomatik Düzeltilecekler</button>
-      </div>
-
-      <div id="orgTabArchive"></div>
-      <div id="orgTabDuplicates" style="display:none;"></div>
-      <div id="orgTabFixes" style="display:none;"></div>
-
-      <!-- Uygulama Ayarları ve Başlatma -->
-      <div class="exec-panel">
-        <div style="font-size:14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-          <span>⚙️ Arşivleme &amp; Otomatik Düzeltme Ayarları</span>
-          <span class="pill pill-green">📷 + 🎥 Resim ve Videolar AYNI Klasörde</span>
-        </div>
-
-        <div class="path-row" style="align-items:center;">
-          <input type="text" id="orgDestDir" placeholder="Hedef arşiv klasörü (örn: ~/Desktop/SSD_Arsiv)" />
-          <button class="btn" onclick="pickArchiveDestFolder()">📁 Hedef Klasör Seç...</button>
-          <select id="orgMode" class="org-select">
-            <option value="copy" selected>🛡️ Güvenli Kopyala (Orijinale Dokunmaz — Önerilen)</option>
-            <option value="move">📦 Taşı / Yerinde Düzenle (Geri Al Destekli)</option>
-          </select>
-        </div>
-
-        <div class="opt-grid">
-          <label class="opt-check">
-            <input type="checkbox" id="optFixAccess" checked />
-            <span>Otomatik tespit edip dosya izin, gizli, kilit &amp; eksik/yanlış uzantıları düzelt</span>
-          </label>
-          <label class="opt-check">
-            <input type="checkbox" id="optFixMedia" checked />
-            <span>Bozuk veya uyumsuz foto/videoları evrensel formata (JPG / MP4) onar ve dönüştür</span>
-          </label>
-          <label class="opt-check">
-            <input type="checkbox" id="optFixDates" checked />
-            <span>Dosya tarihlerini gerçek çekim (EXIF / Video) tarihine eşitle</span>
-          </label>
-          <label class="opt-check">
-            <input type="checkbox" id="optGroupEvents" checked />
-            <span>Aynı tatil &amp; etkinlikteki dosyaları kendi alt klasöründe kategorile</span>
-          </label>
-          <label class="opt-check">
-            <input type="checkbox" id="optIncludeNonMedia" checked />
-            <span>Tüm dosyaları (belge, arşiv, ses, diğer) Yıl/Ay arşivine dahil et</span>
-          </label>
-          <label class="opt-check">
-            <input type="checkbox" id="optIsolateCorrupt" checked />
-            <span>Kurtarılamaz (0 bayt / sıfırlanmış) dosyaları Silinecekler'e ayır</span>
-          </label>
-        </div>
-
-        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;">
-          <button class="btn btn-success" id="btnExecOrganize" onclick="executeSmartOrganize()" style="padding:11px 18px;font-size:14px;">
-            🚀 Arşivle, Düzelt ve Silinecekler Klasörünü Oluştur
-          </button>
-          <span id="orgExecHint" style="font-size:12px;color:var(--muted);">Hiçbir dosya kalıcı silinmez — fazlalıklar <code>Silinecekler</code> klasörüne ayrılır.</span>
-        </div>
-
-        <!-- Uygulama Canlı İlerleme -->
-        <div id="orgExecProgress" class="extract-progress" style="margin:6px 0 0;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-            <strong id="orgExecHeadline">Arşivleniyor...</strong>
-            <button class="btn btn-danger btn-sm" id="btnCancelExec" onclick="cancelSmartExec()">⏹ Durdur</button>
-          </div>
-          <div class="prog-track"><div id="orgExecFill" class="prog-fill"></div></div>
-          <div id="orgExecSub" style="font-size:12px;color:var(--muted);"></div>
-          <div id="orgExecDoneActions" style="display:none;margin-top:10px;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary btn-sm" onclick="openOrgDir('archive')">📂 Arşiv Klasörünü Aç</button>
-            <button class="btn btn-warn btn-sm" onclick="openOrgDir('silinecekler')">🗑️ Silinecekler Klasörünü Aç</button>
-            <button class="btn btn-danger btn-sm" id="btnUndoMove" style="display:none;" onclick="undoLastMove()">↩️ Son Taşımayı Geri Al</button>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 
@@ -1044,7 +1094,330 @@
       <button class="btn" id="btnLoadMore" onclick="loadMore()" style="display:none;">Daha Fazla Göster</button>
     </div>
   </div>
-</div>
+</div><!-- /viewScan -->
+
+<!-- ===================================================================== -->
+<!-- SEKME 2: AKILLI ARŞİVLEYİCİ, BENZER FOTO/VİDEO, BULANIK, HARİTA       -->
+<!-- ===================================================================== -->
+<div id="viewOrganize" class="view-pane">
+  <div id="organizerCard" class="org-card active">
+    <div class="section-title" style="flex-wrap:wrap;">
+      <span>🧠 Akıllı Arşivle, Benzer Foto/Video &amp; Bulanık Ayır (Silinecekler) + Tatil/Etkinlik</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label style="font-size:12px;color:var(--muted);">Hassasiyet:</label>
+        <select id="orgSensitivity" class="org-select">
+          <option value="strict">Sıkı (Neredeyse Aynı)</option>
+          <option value="balanced" selected>Dengeli (Önerilen — Seri Çekim &amp; Kopya)</option>
+          <option value="broad">Geniş (Yakın Açı / Benzer Kare)</option>
+        </select>
+        <button class="btn btn-purple btn-sm" id="btnRunAnalyze" onclick="startSmartAnalyze()">🔍 Akıllı Analiz Başlat / Yenile</button>
+      </div>
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:10px;">
+      Birebir kopyaları, <strong>benzer resimleri</strong>, <strong>benzer videoları</strong>, <strong>seri çekim (burst) fazlalıklarını</strong> ve <strong>bulanık/cep içi kazara çekimleri</strong> otomatik tespit edip <code>Silinecekler</code> klasörüne ayırır; Live Photo / RAW+JPG çiftlerini korur; kalan tüm dosyaları (<strong>video ve resimler AYNI klasörde</strong>) <strong>Yıl / Ay / Tatil-Etkinlik</strong> altında SHA-256 doğrulamalı arşivler.
+    </div>
+
+    <!-- Analiz İlerleme -->
+    <div id="orgAnalyzeProgress" class="extract-progress" style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong id="orgAnalyzeHeadline">Akıllı analiz yapılıyor...</strong>
+        <button class="btn btn-danger btn-sm" id="btnCancelAnalyze" onclick="cancelSmartAnalyze()">⏹ Durdur</button>
+      </div>
+      <div class="prog-track"><div id="orgAnalyzeFill" class="prog-fill"></div></div>
+      <div id="orgAnalyzeSub" style="font-size:12px;color:var(--muted);"></div>
+    </div>
+
+    <div id="orgEmptyHint" class="empty-state" style="margin-top:8px;">
+      Önce <strong>1. Tarama &amp; Sağlık</strong> sekmesinden bir SSD veya klasör tarayın, ardından yukarıdan <strong>🔍 Akıllı Analiz Başlat</strong> butonuna tıklayın.
+    </div>
+
+    <!-- Analiz Sonucu ve Önizleme -->
+    <div id="orgPlanArea" style="display:none;">
+      <div class="org-kpis" id="orgKpis"></div>
+
+      <div class="org-subtabs">
+        <button class="org-subtab active" data-otab="archive" onclick="setOrgTab('archive')">📅 Yıl / Ay &amp; Tatil / Etkinlik</button>
+        <button class="org-subtab" data-otab="map" onclick="setOrgTab('map')">🗺️ Zaman Çizelgesi &amp; GPS Harita</button>
+        <button class="org-subtab" data-otab="duplicates" onclick="setOrgTab('duplicates')">🗑️ Silinecekler (Benzer Foto/Video &amp; Bulanık)</button>
+        <button class="org-subtab" data-otab="pairs" onclick="setOrgTab('pairs')">🔗 Live Photo, RAW+JPG &amp; Ekran Görüntüsü</button>
+        <button class="org-subtab" data-otab="fixes" onclick="setOrgTab('fixes')">🛠️ Otomatik Düzeltilecekler</button>
+      </div>
+
+      <div id="orgTabArchive"></div>
+      <div id="orgTabMap" style="display:none;"></div>
+      <div id="orgTabDuplicates" style="display:none;"></div>
+      <div id="orgTabPairs" style="display:none;"></div>
+      <div id="orgTabFixes" style="display:none;"></div>
+
+      <!-- Uygulama Ayarları ve Başlatma -->
+      <div class="exec-panel">
+        <div style="font-size:14px;font-weight:700;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+          <span>⚙️ Arşivleme, Doğrulama &amp; Otomatik Düzeltme Ayarları</span>
+          <span class="pill pill-green">📷 + 🎥 Resim ve Videolar AYNI Klasörde • SHA-256 Korumalı</span>
+        </div>
+
+        <div id="cpBanner" class="cp-banner">
+          <span id="cpBannerText">⏯️ Bu hedef klasörde yarım kalmış bir aktarım tespit edildi — kaldığı yerden devam edilecek.</span>
+        </div>
+
+        <div class="path-row" style="align-items:center;">
+          <input type="text" id="orgDestDir" placeholder="Hedef arşiv klasörü (örn: ~/Desktop/SSD_Arsiv)" oninput="checkOrgCheckpoint()" />
+          <button class="btn" onclick="pickArchiveDestFolder()">📁 Hedef Klasör Seç...</button>
+          <select id="orgMode" class="org-select">
+            <option value="copy" selected>🛡️ Güvenli Kopyala (Orijinale Dokunmaz — Önerilen)</option>
+            <option value="move">📦 Taşı / Yerinde Düzenle (SHA-256 + Geri Al Destekli)</option>
+          </select>
+        </div>
+
+        <div class="path-row" style="align-items:center;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <label style="font-size:12px;color:var(--muted);">📱 Ekran Görüntüleri:</label>
+            <select id="optScreenshotMode" class="org-select">
+              <option value="separate" selected>Ayrı 'Ekran_Goruntuleri/Yıl/Ay' klasörüne ayır</option>
+              <option value="archive">Normal Yıl/Ay arşivinde kalsın</option>
+              <option value="delete">Silinecekler/Ekran_Goruntuleri'ne ayır</option>
+            </select>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <label style="font-size:12px;color:var(--muted);">📷 RAW + JPG Çiftleri:</label>
+            <select id="optRawPairMode" class="org-select">
+              <option value="keep_both" selected>İkisini birlikte aynı klasörde koru</option>
+              <option value="keep_jpg">Sadece JPG koru (RAW → Silinecekler)</option>
+              <option value="keep_raw">Sadece RAW koru (JPG → Silinecekler)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="opt-grid">
+          <label class="opt-check">
+            <input type="checkbox" id="optVerifySha256" checked />
+            <span>🔐 SHA-256 doğrulamalı aktarım (sıfır veri kaybı — kopya sonrası hash kontrolü)</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optResumeCheckpoint" checked />
+            <span>⏯️ Kaldığı yerden devam et (Checkpoint — yarım kalırsa tekrar başlamaz)</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optFixAccess" checked />
+            <span>Otomatik tespit edip dosya izin, gizli, kilit &amp; eksik/yanlış uzantıları düzelt</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optFixMedia" checked />
+            <span>Bozuk veya uyumsuz foto/videoları evrensel formata (JPG / MP4) onar ve dönüştür</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optFixDates" checked />
+            <span>Dosya tarihlerini gerçek çekim (EXIF / Video) tarihine eşitle</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optGroupEvents" checked />
+            <span>Aynı tatil &amp; etkinlikteki dosyaları kendi alt klasöründe kategorile</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optIsolateBlurry" checked />
+            <span>🌫️ Bulanık, çok karanlık / cep içi kazara çekimleri Silinecekler'e ayır</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optIsolateCorrupt" checked />
+            <span>Kurtarılamaz (0 bayt / sıfırlanmış) dosyaları Silinecekler'e ayır</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optIncludeNonMedia" checked />
+            <span>Tüm dosyaları (belge, arşiv, ses, diğer) Yıl/Ay arşivine dahil et</span>
+          </label>
+          <label class="opt-check">
+            <input type="checkbox" id="optStandardizeNames" />
+            <span>🏷️ Dosya adlarını standartlaştır (örn. 2024-07-29_10-15-00_Antalya_IMG.jpg)</span>
+          </label>
+        </div>
+
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:4px;">
+          <button class="btn btn-success" id="btnExecOrganize" onclick="executeSmartOrganize()" style="padding:11px 18px;font-size:14px;">
+            🚀 Arşivle, Düzelt ve Silinecekler Klasörünü Oluştur
+          </button>
+          <span id="orgExecHint" style="font-size:12px;color:var(--muted);">Hiçbir dosya kalıcı silinmez — fazlalıklar <code>Silinecekler</code> klasörüne ayrılır.</span>
+        </div>
+
+        <!-- Uygulama Canlı İlerleme -->
+        <div id="orgExecProgress" class="extract-progress" style="margin:6px 0 0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+            <strong id="orgExecHeadline">Arşivleniyor...</strong>
+            <button class="btn btn-danger btn-sm" id="btnCancelExec" onclick="cancelSmartExec()">⏹ Durdur</button>
+          </div>
+          <div class="prog-track"><div id="orgExecFill" class="prog-fill"></div></div>
+          <div id="orgExecSub" style="font-size:12px;color:var(--muted);"></div>
+          <div id="orgExecDoneActions" style="display:none;margin-top:10px;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary btn-sm" onclick="openOrgDir('archive')">📂 Arşiv Klasörünü Aç</button>
+            <button class="btn btn-warn btn-sm" onclick="openOrgDir('silinecekler')">🗑️ Silinecekler Klasörünü Aç</button>
+            <button class="btn btn-purple btn-sm" id="btnExportPhotos" onclick="exportToApplePhotos()">🍎 Apple Fotoğraflar'a Albüm Olarak Aktar</button>
+            <button class="btn btn-danger btn-sm" id="btnUndoMove" style="display:none;" onclick="undoLastMove()">↩️ Son Taşımayı Geri Al</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div><!-- /viewOrganize -->
+
+<!-- ===================================================================== -->
+<!-- SEKME 3: İKİ SSD / KLASÖR KARŞILAŞTIR & EŞİTLE (DIFF & SYNC)          -->
+<!-- ===================================================================== -->
+<div id="viewDiff" class="view-pane">
+  <div class="card">
+    <div class="section-title">
+      <span>🔄 İki SSD veya Klasörü Karşılaştır &amp; Eksikleri Eşitle (SHA-256 İçerik Bazlı)</span>
+      <span class="pill pill-blue">İsim/Klasör Değişse Bile İçerikten Eşleştirir</span>
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">
+      İki harici SSD'yi veya klasörü içerik hash'iyle karşılaştırır; birinde olup diğerinde olmayan tüm eksik dosyaları bulup SHA-256 doğrulamasıyla tek tıkla eşitler.
+    </div>
+
+    <div class="two-col">
+      <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;">
+        <div style="font-size:12.5px;font-weight:650;margin-bottom:8px;">💿 Disk / Klasör A (Kaynak)</div>
+        <div class="path-row">
+          <input type="text" id="diffPathA" placeholder="Örn: /Volumes/EskiSSD" />
+          <button class="btn btn-sm" onclick="pickDiffPath('A')">📁 Seç</button>
+        </div>
+        <div id="diffQuickA" class="folder-chips" style="margin-top:8px;margin-bottom:0;"></div>
+      </div>
+      <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px;">
+        <div style="font-size:12.5px;font-weight:650;margin-bottom:8px;">💿 Disk / Klasör B (Hedef)</div>
+        <div class="path-row">
+          <input type="text" id="diffPathB" placeholder="Örn: /Volumes/YeniSSD" />
+          <button class="btn btn-sm" onclick="pickDiffPath('B')">📁 Seç</button>
+        </div>
+        <div id="diffQuickB" class="folder-chips" style="margin-top:8px;margin-bottom:0;"></div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:14px;">
+      <button class="btn btn-primary" id="btnDiffCompare" onclick="startDiffCompare()">🔍 İki Konumu Karşılaştır</button>
+      <label class="opt-check"><input type="checkbox" id="diffVerifySha" checked /><span>🔐 Eşitlemede SHA-256 doğrulama yap</span></label>
+    </div>
+
+    <div id="diffProgress" class="extract-progress" style="margin-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong id="diffHeadline">Karşılaştırılıyor...</strong>
+        <button class="btn btn-danger btn-sm" id="btnCancelDiff" onclick="cancelDiffSync()">⏹ Durdur</button>
+      </div>
+      <div class="prog-track"><div id="diffFill" class="prog-fill"></div></div>
+      <div id="diffSub" style="font-size:12px;color:var(--muted);"></div>
+    </div>
+
+    <div id="diffResultsArea" style="display:none;margin-top:16px;">
+      <div class="org-kpis" id="diffKpis"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <button class="btn btn-success" onclick="startDiffSync('a_to_b')">➡️ A'daki Eksikleri B'ye Kopyala</button>
+        <button class="btn btn-primary" onclick="startDiffSync('b_to_a')">⬅️ B'deki Eksikleri A'ya Kopyala</button>
+        <button class="btn btn-purple" onclick="startDiffSync('both')">⇄ İki Yönlü Eşitle (İki Taraf da Tam Olsun)</button>
+      </div>
+      <div class="two-col">
+        <div class="dup-group">
+          <div class="dup-group-head"><span>📌 Sadece A'da Olanlar (B'de Eksik)</span><span class="pill pill-warn" id="diffBadgeA">0</span></div>
+          <div id="diffListA" style="max-height:300px;overflow-y:auto;font-size:12px;"></div>
+        </div>
+        <div class="dup-group">
+          <div class="dup-group-head"><span>📌 Sadece B'de Olanlar (A'da Eksik)</span><span class="pill pill-blue" id="diffBadgeB">0</span></div>
+          <div id="diffListB" style="max-height:300px;overflow-y:auto;font-size:12px;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div><!-- /viewDiff -->
+
+<!-- ===================================================================== -->
+<!-- SEKME 4: DONANIM HIZLANDIRMALI AKILLI VİDEO SIKIŞTIRICI (YER AÇ)      -->
+<!-- ===================================================================== -->
+<div id="viewCompress" class="view-pane">
+  <div class="card">
+    <div class="section-title">
+      <span>🗜️ Donanım Hızlandırmalı Akıllı Video Sıkıştırıcı (Apple Silicon GPU / HEVC)</span>
+      <button class="btn btn-sm" onclick="loadCompressCandidates()">🔄 Taranan Videoları Yükle</button>
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:14px;">
+      Çok yer kaplayan eski dev <code>.MOV</code> / <code>.AVI</code> / 4K videoları görünür kalite kaybı olmadan <strong>%45–70</strong> küçültür. Çekim tarihini ve metadata'yı korur; <strong>hiçbir orijinali kalıcı silmez</strong>.
+    </div>
+
+    <div class="path-row" style="align-items:center;margin-bottom:12px;">
+      <select id="compCodec" class="org-select">
+        <option value="hevc" selected>Apple Silicon HEVC / H.265 (En Küçük Boyut — %55-70 Tasarruf)</option>
+        <option value="h264">Evrensel H.264 MP4 (Her TV/Cihazla %100 Uyumlu — %35-50)</option>
+      </select>
+      <select id="compQuality" class="org-select">
+        <option value="high">Yüksek Kalite (Arşivlik)</option>
+        <option value="balanced" selected>Dengeli Kalite (Önerilen)</option>
+        <option value="compact">Maksimum Yer Tasarrufu</option>
+      </select>
+      <select id="compMaxH" class="org-select">
+        <option value="0" selected>Orijinal Çözünürlük</option>
+        <option value="1080">En Fazla 1080p Full HD</option>
+        <option value="720">En Fazla 720p HD</option>
+      </select>
+    </div>
+
+    <div class="path-row" style="align-items:center;margin-bottom:14px;">
+      <input type="text" id="compDestDir" placeholder="Çıkış klasörü (örn: ~/Desktop/SSD_Sikistirilan_Videolar)" />
+      <label class="opt-check">
+        <input type="checkbox" id="compReplaceMode" />
+        <span>Yerinde değiştir (Orijinaller <code>Silinecekler/Sikistirilan_Orijinaller</code> klasörüne taşınır)</span>
+      </label>
+    </div>
+
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+      <button class="btn btn-sm" onclick="selectCompVideos('all')">☑️ Tümünü Seç</button>
+      <button class="btn btn-sm" onclick="selectCompVideos('large')">📦 Sadece &gt;50 MB Olanları Seç</button>
+      <button class="btn btn-sm" onclick="selectCompVideos('none')">Temizle</button>
+      <span id="compSummaryText" style="font-size:12.5px;color:var(--muted);">Henüz video yüklenmedi.</span>
+      <button class="btn btn-success" id="btnStartCompress" onclick="startVideoCompress()" style="margin-left:auto;">🚀 Seçili Videoları Sıkıştır</button>
+    </div>
+
+    <div id="compProgress" class="extract-progress">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong id="compHeadline">Sıkıştırılıyor...</strong>
+        <button class="btn btn-danger btn-sm" id="btnCancelComp" onclick="cancelVideoCompress()">⏹ Durdur</button>
+      </div>
+      <div class="prog-track"><div id="compFill" class="prog-fill"></div></div>
+      <div id="compSub" style="font-size:12px;color:var(--muted);"></div>
+    </div>
+
+    <div id="compListBox" style="max-height:420px;overflow-y:auto;"></div>
+  </div>
+</div><!-- /viewCompress -->
+
+<!-- ===================================================================== -->
+<!-- SEKME 5: DİSK DOLULUK HARİTASI & SSD SAĞLIK / ERKEN UYARI             -->
+<!-- ===================================================================== -->
+<div id="viewHealth" class="view-pane">
+  <!-- SSD Sağlık & Erken Uyarı -->
+  <div class="card">
+    <div class="section-title">
+      <span>🩺 SSD Sağlık, S.M.A.R.T. &amp; Okuma Hızı Erken Uyarı Analizi</span>
+      <span class="pill pill-green">Salt-Okunur Güvenli Test</span>
+    </div>
+    <div style="font-size:12.5px;color:var(--muted);margin-bottom:12px;">
+      Seçili SSD veya klasörde S.M.A.R.T. donanım durumu, okuma hızı (MB/sn), I/O takılma gecikmesi (ms) ve sıfırlanmış/hasarlı dosya oranını analiz ederek disk bozulmadan erken uyarı verir.
+    </div>
+    <div class="path-row" style="align-items:center;">
+      <input type="text" id="healthTargetPath" placeholder="Test edilecek SSD veya klasör yolu (boşsa son taranan konum)" />
+      <button class="btn btn-primary" id="btnRunHealth" onclick="runSsdHealthCheck()">🩺 SSD Sağlık &amp; Hız Testini Başlat</button>
+    </div>
+    <div id="healthQuickDisks" class="folder-chips" style="margin-top:8px;"></div>
+    <div id="healthResultBox"></div>
+  </div>
+
+  <!-- Disk Doluluk Haritası & En Büyük 50 Dosya -->
+  <div class="card">
+    <div class="section-title">
+      <span>📊 Disk Doluluk Haritası &amp; En Büyük 50 Dosya</span>
+      <button class="btn btn-sm" onclick="loadSpaceMap()">🔄 Haritayı Güncelle</button>
+    </div>
+    <div id="spaceMapBox">
+      <div class="empty-state">Tarama yaptıktan sonra <strong>🔄 Haritayı Güncelle</strong> butonuna tıklayarak SSD doluluk haritasını görün.</div>
+    </div>
+  </div>
+</div><!-- /viewHealth -->
+
+</div><!-- /container -->
 
 <!-- Lightbox Önizleme Modal -->
 <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
@@ -1147,6 +1520,10 @@
     if (destInp && !destInp.value && appTools.default_archive_dir) {
       destInp.value = appTools.default_archive_dir;
     }
+    const compInp = document.getElementById("compDestDir");
+    if (compInp && !compInp.value && appTools.default_compress_dir) {
+      compInp.value = appTools.default_compress_dir;
+    }
 
     const toolsPill = document.getElementById("toolsStatus");
     const toolsNote = document.getElementById("toolsNote");
@@ -1176,12 +1553,110 @@
     }
 
     renderDisksAndFolders();
+    renderToolkitQuickSelectors();
+  }
+
+  function switchView(viewName) {
+    document.querySelectorAll(".nav-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.view === viewName);
+    });
+    const map = {
+      scan: "viewScan",
+      organize: "viewOrganize",
+      diff: "viewDiff",
+      compress: "viewCompress",
+      health: "viewHealth",
+    };
+    Object.entries(map).forEach(([k, id]) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("active", k === viewName);
+    });
+    if (viewName === "organize") checkOrgCheckpoint();
+    if (viewName === "compress") loadCompressCandidates();
+    if (viewName === "health") loadSpaceMap();
+  }
+
+  function renderToolkitQuickSelectors() {
+    const items = [];
+    (lastDisks || []).forEach(d => items.push({ label: "💿 " + d.name, path: d.path }));
+    (lastQuickFolders || []).slice(0, 6).forEach(f => items.push({ label: "📁 " + f.name, path: f.path }));
+
+    const fillChips = (boxId, inputId) => {
+      const box = document.getElementById(boxId);
+      if (!box) return;
+      box.innerHTML = "";
+      items.forEach(it => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "folder-chip";
+        b.style.padding = "4px 9px";
+        b.style.fontSize = "11.5px";
+        b.textContent = it.label;
+        b.onclick = () => {
+          const inp = document.getElementById(inputId);
+          if (inp) inp.value = it.path;
+        };
+        box.appendChild(b);
+      });
+    };
+    fillChips("diffQuickA", "diffPathA");
+    fillChips("diffQuickB", "diffPathB");
+    fillChips("healthQuickDisks", "healthTargetPath");
   }
 
   function toggleTargetPath(path) {
     if (selectedTargets.has(path)) selectedTargets.delete(path);
     else selectedTargets.add(path);
     renderDisksAndFolders();
+    renderToolkitQuickSelectors();
+  }
+
+  function switchView(viewName) {
+    document.querySelectorAll(".nav-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.view === viewName);
+    });
+    const map = {
+      scan: "viewScan",
+      organize: "viewOrganize",
+      diff: "viewDiff",
+      compress: "viewCompress",
+      health: "viewHealth",
+    };
+    Object.entries(map).forEach(([k, id]) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("active", k === viewName);
+    });
+    if (viewName === "organize") checkOrgCheckpoint();
+    if (viewName === "compress") loadCompressCandidates();
+    if (viewName === "health") loadSpaceMap();
+  }
+
+  function renderToolkitQuickSelectors() {
+    const items = [];
+    (lastDisks || []).forEach(d => items.push({ label: "💿 " + d.name, path: d.path }));
+    (lastQuickFolders || []).slice(0, 6).forEach(f => items.push({ label: "📁 " + f.name, path: f.path }));
+
+    const fillChips = (boxId, inputId) => {
+      const box = document.getElementById(boxId);
+      if (!box) return;
+      box.innerHTML = "";
+      items.forEach(it => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "folder-chip";
+        b.style.padding = "4px 9px";
+        b.style.fontSize = "11.5px";
+        b.textContent = it.label;
+        b.onclick = () => {
+          const inp = document.getElementById(inputId);
+          if (inp) inp.value = it.path;
+        };
+        box.appendChild(b);
+      });
+    };
+    fillChips("diffQuickA", "diffPathA");
+    fillChips("diffQuickB", "diffPathB");
+    fillChips("healthQuickDisks", "healthTargetPath");
   }
 
   function addManualPath() {
@@ -1191,6 +1666,55 @@
     selectedTargets.add(val);
     inp.value = "";
     renderDisksAndFolders();
+    renderToolkitQuickSelectors();
+  }
+
+  function switchView(viewName) {
+    document.querySelectorAll(".nav-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.view === viewName);
+    });
+    const map = {
+      scan: "viewScan",
+      organize: "viewOrganize",
+      diff: "viewDiff",
+      compress: "viewCompress",
+      health: "viewHealth",
+    };
+    Object.entries(map).forEach(([k, id]) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle("active", k === viewName);
+    });
+    if (viewName === "organize") checkOrgCheckpoint();
+    if (viewName === "compress") loadCompressCandidates();
+    if (viewName === "health") loadSpaceMap();
+  }
+
+  function renderToolkitQuickSelectors() {
+    const items = [];
+    (lastDisks || []).forEach(d => items.push({ label: "💿 " + d.name, path: d.path }));
+    (lastQuickFolders || []).slice(0, 6).forEach(f => items.push({ label: "📁 " + f.name, path: f.path }));
+
+    const fillChips = (boxId, inputId) => {
+      const box = document.getElementById(boxId);
+      if (!box) return;
+      box.innerHTML = "";
+      items.forEach(it => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "folder-chip";
+        b.style.padding = "4px 9px";
+        b.style.fontSize = "11.5px";
+        b.textContent = it.label;
+        b.onclick = () => {
+          const inp = document.getElementById(inputId);
+          if (inp) inp.value = it.path;
+        };
+        box.appendChild(b);
+      });
+    };
+    fillChips("diffQuickA", "diffPathA");
+    fillChips("diffQuickB", "diffPathB");
+    fillChips("healthQuickDisks", "healthTargetPath");
   }
 
   async function pickFoldersFinder() {
@@ -1708,9 +2232,9 @@
   async function startSmartAnalyze() {
     const sensitivity = document.getElementById("orgSensitivity").value;
     const isolateCorrupt = document.getElementById("optIsolateCorrupt").checked;
-    const orgCard = document.getElementById("organizerCard");
-    orgCard.classList.add("active");
-    orgCard.scrollIntoView({ behavior: "smooth", block: "start" });
+    switchView("organize");
+    const emptyHint = document.getElementById("orgEmptyHint");
+    if (emptyHint) emptyHint.style.display = "none";
 
     const res = await api("/api/organize/analyze", {
       method: "POST",
@@ -1775,8 +2299,11 @@
     customClusterNames = {};
     keepOverrides = new Set();
     deleteOverrides = new Set();
+    const emptyHint = document.getElementById("orgEmptyHint");
+    if (emptyHint) emptyHint.style.display = "none";
     document.getElementById("orgPlanArea").style.display = "block";
     renderOrgAll();
+    checkOrgCheckpoint();
   }
 
   function isMarkedForDelete(fid) {
@@ -1805,21 +2332,24 @@
       el.classList.toggle("active", el.dataset.otab === tab);
     });
     document.getElementById("orgTabArchive").style.display = tab === "archive" ? "block" : "none";
+    document.getElementById("orgTabMap").style.display = tab === "map" ? "block" : "none";
     document.getElementById("orgTabDuplicates").style.display = tab === "duplicates" ? "block" : "none";
+    document.getElementById("orgTabPairs").style.display = tab === "pairs" ? "block" : "none";
     document.getElementById("orgTabFixes").style.display = tab === "fixes" ? "block" : "none";
   }
 
   function renderOrgAll() {
     renderOrgKpis();
     renderOrgArchive();
+    renderOrgMapAndTimeline();
     renderOrgDuplicates();
+    renderOrgPairs();
     renderOrgFixes();
   }
 
   function renderOrgKpis() {
     if (!orgPlan) return;
     const s = orgPlan.summary;
-    // Kullanıcının override'larına göre canlı Silinecekler sayısını hesapla
     const baseDelIds = Object.keys(orgPlan.to_delete_map || {});
     const liveDelCount = baseDelIds.filter(id => !keepOverrides.has(id)).length + deleteOverrides.size;
     const liveKept = Math.max(0, s.total_analyzed - liveDelCount);
@@ -1834,8 +2364,12 @@
         <div class="k-lbl">🗑️ Silinecekler'e Gidecek (~${formatBytes(s.reclaimable_bytes)})</div>
       </div>
       <div class="org-kpi" style="border-color:rgba(245,158,11,0.5);">
-        <div class="k-val" style="color:#fcd34d;">${s.similar_img_count} <span style="font-size:13px;font-weight:500;color:var(--muted);">(${s.similar_group_count} grup)</span></div>
-        <div class="k-lbl">🖼️ Benzer Resim • +${s.exact_dup_count} Birebir Aynı</div>
+        <div class="k-val" style="color:#fcd34d;">${s.similar_img_count} <span style="font-size:13px;font-weight:500;color:var(--muted);">+ ${s.similar_vid_count || 0} vid</span></div>
+        <div class="k-lbl">🖼️ Benzer Foto/Video • +${s.exact_dup_count} Aynı</div>
+      </div>
+      <div class="org-kpi" style="border-color:rgba(244,114,182,0.5);">
+        <div class="k-val" style="color:#f9a8d4;">${s.blurry_bad_count || 0}</div>
+        <div class="k-lbl">🌫️ Bulanık/Kazara • 📱 ${s.screenshot_count || 0} Ekran Gör.</div>
       </div>
       <div class="org-kpi" style="border-color:rgba(56,189,248,0.5);">
         <div class="k-val" style="color:#7dd3fc;">${s.vacation_count + s.event_count}</div>
@@ -1843,13 +2377,190 @@
       </div>
       <div class="org-kpi" style="border-color:rgba(139,92,246,0.5);">
         <div class="k-val" style="color:#c4b5fd;">${s.autofix_count}</div>
-        <div class="k-lbl">🛠️ Otomatik Düzeltilecek Dosya</div>
+        <div class="k-lbl">🛠️ Düzeltilecek • 🔗 ${(s.live_pair_count || 0) + (s.raw_pair_count || 0)} Çift</div>
       </div>
       <div class="org-kpi">
         <div class="k-val" style="color:#93c5fd;">${s.dup_folder_count}</div>
         <div class="k-lbl">📁 Tekrarlayan Klasör (${s.empty_dir_count} boş)</div>
       </div>
     `;
+  }
+
+  function renderOrgMapAndTimeline() {
+    const box = document.getElementById("orgTabMap");
+    if (!box || !orgPlan) return;
+    const clusters = orgPlan.clusters || [];
+    const gpsClusters = clusters.filter(c => c.gps && c.gps.length === 2);
+
+    // Çevrimdışı Equirectangular Dünya / Türkiye Harita Projeksiyonu (sıfır internet!)
+    const allInTurkey = gpsClusters.length > 0 && gpsClusters.every(c =>
+      c.gps[0] >= 34 && c.gps[0] <= 43.5 && c.gps[1] >= 25 && c.gps[1] <= 46
+    );
+
+    const W = 900, H = 360;
+    let mapTitle = "🌍 Çevrimdışı Dünya Tatil & Etkinlik Haritası (GPS)";
+    let proj;
+    let bgPaths = "";
+
+    if (allInTurkey) {
+      mapTitle = "🇹🇷 Çevrimdışı Türkiye & Kıbrıs Tatil Haritası (GPS)";
+      const minLon = 24.5, maxLon = 46.0, minLat = 34.5, maxLat = 43.0;
+      proj = (lat, lon) => [
+        ((lon - minLon) / (maxLon - minLon)) * W,
+        H - ((lat - minLat) / (maxLat - minLat)) * H,
+      ];
+      // Basit Türkiye + Kıbrıs kıyı silueti
+      const trPts = [
+        [41.9,28.0],[41.2,29.0],[41.5,32.0],[42.0,35.1],[41.3,36.5],[41.0,39.7],[41.5,41.6],
+        [40.0,44.5],[37.3,44.7],[37.0,41.0],[36.7,37.0],[36.1,36.1],[36.8,35.3],[36.0,32.8],
+        [36.9,30.7],[36.2,29.6],[37.0,27.4],[38.4,26.3],[40.0,26.1],[40.7,27.0],[41.9,28.0],
+      ].map(([la, lo]) => proj(la, lo).map(v => v.toFixed(1)).join(",")).join(" ");
+      const cyPts = [
+        [35.2,32.3],[35.6,34.5],[34.7,33.7],[34.7,32.4],[35.2,32.3],
+      ].map(([la, lo]) => proj(la, lo).map(v => v.toFixed(1)).join(",")).join(" ");
+      bgPaths = `
+        <polygon points="${trPts}" fill="#1b2a44" stroke="#3b82f6" stroke-opacity="0.5" stroke-width="1.6" />
+        <polygon points="${cyPts}" fill="#1b2a44" stroke="#3b82f6" stroke-opacity="0.45" stroke-width="1.2" />
+      `;
+    } else {
+      proj = (lat, lon) => [((lon + 180) / 360) * W, ((90 - lat) / 180) * H];
+      // Hafif dünya enlem/boylam ızgarası + kıta siluetleri
+      const grid = [];
+      for (let lo = -120; lo <= 120; lo += 60) {
+        const x = ((lo + 180) / 360) * W;
+        grid.push(`<line x1="${x}" y1="0" x2="${x}" y2="${H}" stroke="#1e293b" stroke-dasharray="4 4" />`);
+      }
+      for (let la = -60; la <= 60; la += 30) {
+        const y = ((90 - la) / 180) * H;
+        grid.push(`<line x1="0" y1="${y}" x2="${W}" y2="${y}" stroke="#1e293b" stroke-dasharray="4 4" />`);
+      }
+      const continents = [
+        // Avrupa & Anadolu
+        [[36,-9],[43,-9],[49,-4],[55,8],[60,10],[70,28],[60,40],[45,42],[37,44],[36,27],[41,28],[40,18],[44,12],[43,3],[36,-9]],
+        // Afrika
+        [[35,-6],[32,10],[31,32],[12,44],[-34,20],[-5,10],[15,-17],[35,-6]],
+        // Asya
+        [[42,42],[68,60],[70,135],[50,142],[22,120],[8,100],[22,70],[25,52],[42,42]],
+        // Kuzey Amerika
+        [[70,-165],[60,-140],[30,-118],[18,-95],[25,-80],[45,-65],[65,-75],[70,-165]],
+        // Güney Amerika
+        [[10,-75],[-5,-35],[-35,-55],[-55,-68],[-18,-72],[10,-75]],
+        // Avustralya
+        [[-12,130],[-25,153],[-38,145],[-34,115],[-12,130]],
+      ].map(poly => {
+        const pts = poly.map(([la, lo]) => proj(la, lo).map(v => v.toFixed(1)).join(",")).join(" ");
+        return `<polygon points="${pts}" fill="#1a2740" stroke="#334155" stroke-width="1" />`;
+      }).join("");
+      bgPaths = grid.join("") + continents;
+    }
+
+    const pinsSvg = gpsClusters.map(c => {
+      const [x, y] = proj(c.gps[0], c.gps[1]);
+      const col = c.kind === "vacation" ? "#38bdf8" : "#c084fc";
+      const lbl = escapeHtml(c.place || c.folder_name);
+      const firstId = (c.sample_ids || [])[0] || "";
+      return `
+        <g class="map-pin" onclick="${firstId ? `openModal('${firstId}')` : ""}">
+          <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="13" fill="${col}" fill-opacity="0.22" />
+          <circle class="pin-dot" cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6" fill="${col}" stroke="#0f172a" stroke-width="2" />
+          <text x="${(x + 10).toFixed(1)}" y="${(y + 4).toFixed(1)}" fill="#e2e8f0" font-size="11.5" font-weight="600">${lbl} (${c.total_count})</text>
+          <title>${escapeHtml(c.folder_name)} • ${c.date_start}..${c.date_end} • ${c.image_count} foto, ${c.video_count} video</title>
+        </g>
+      `;
+    }).join("");
+
+    // Yıllık Zaman Çizelgesi
+    const years = orgPlan.years || [];
+    const tlHtml = clusters.length
+      ? clusters.map(c => {
+          const sid = (c.sample_ids || [])[0] || "";
+          return `
+            <div class="tl-item" onclick="${sid ? `openModal('${sid}')` : ""}">
+              <div style="font-size:11px;color:var(--muted);">${escapeHtml(c.date_start)}</div>
+              <div style="font-size:12.5px;font-weight:700;margin:3px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(c.folder_name)}">
+                ${c.kind === "vacation" ? "🏖️" : "🎉"} ${escapeHtml(c.place || c.folder_name)}
+              </div>
+              <div style="font-size:11px;color:#93c5fd;">📷 ${c.image_count} • 🎥 ${c.video_count}</div>
+            </div>
+          `;
+        }).join("")
+      : `<div style="font-size:12.5px;color:var(--muted);">Henüz tatil veya etkinlik kümesi oluşmadı.</div>`;
+
+    const yearBars = years.map(y => {
+      const maxF = Math.max(1, ...years.map(yy => yy.total_files));
+      const pct = Math.max(4, Math.round((y.total_files / maxF) * 100));
+      return `
+        <div class="bar-row">
+          <strong>📅 ${escapeHtml(y.year)}</strong>
+          <div class="mini-bar-bg"><div class="mini-bar-fill" style="width:${pct}%;"></div></div>
+          <span>${y.total_files} dosya (${formatBytes(y.total_size)})</span>
+        </div>
+      `;
+    }).join("");
+
+    box.innerHTML = `
+      <div class="map-wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">
+          <strong style="font-size:13.5px;">${mapTitle}</strong>
+          <span class="pill pill-green">${gpsClusters.length} GPS konumlu tatil/etkinlik • %100 Çevrimdışı</span>
+        </div>
+        <svg class="map-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+          ${bgPaths}
+          ${pinsSvg}
+          ${gpsClusters.length === 0 ? `<text x="450" y="185" text-anchor="middle" fill="#94a3b8" font-size="14">Taranan fotoğraflarda GPS koordinatı bulunamadı — zaman çizelgesi aşağıda!</text>` : ""}
+        </svg>
+      </div>
+      <div class="dup-group">
+        <div class="dup-group-head"><span>⏳ Tatil &amp; Etkinlik Zaman Çizelgesi</span><span class="pill pill-purple">${clusters.length} küme</span></div>
+        <div class="timeline-strip">${tlHtml}</div>
+      </div>
+      <div class="dup-group">
+        <div class="dup-group-head"><span>📆 Yıllara Göre Arşiv Yoğunluğu</span></div>
+        ${yearBars}
+      </div>
+    `;
+  }
+
+  function renderOrgPairs() {
+    const box = document.getElementById("orgTabPairs");
+    if (!box || !orgPlan) return;
+    const lives = orgPlan.live_pairs || [];
+    const raws = orgPlan.raw_pairs || [];
+    const shots = orgPlan.screenshot_ids || [];
+
+    let html = `<div class="two-col">`;
+
+    html += `<div class="dup-group"><div class="dup-group-head"><span>📱 Live Photo Çiftleri (HEIC/JPG + MOV)</span><span class="pill pill-blue">${lives.length} çift</span></div>`;
+    if (!lives.length) {
+      html += `<div style="font-size:12px;color:var(--muted);">Live Photo çifti tespit edilmedi.</div>`;
+    } else {
+      html += `<div style="max-height:260px;overflow-y:auto;font-size:12px;">` + lives.slice(0, 60).map(p =>
+        `<div style="padding:5px 0;border-bottom:1px solid var(--border);">🔗 <strong>${escapeHtml(p.photo_name)}</strong> + <code>${escapeHtml(p.video_name)}</code></div>`
+      ).join("") + `</div>`;
+    }
+    html += `</div>`;
+
+    html += `<div class="dup-group"><div class="dup-group-head"><span>📷 RAW + JPG Kamera Çiftleri</span><span class="pill pill-purple">${raws.length} çift</span></div>`;
+    if (!raws.length) {
+      html += `<div style="font-size:12px;color:var(--muted);">RAW + JPG çifti tespit edilmedi.</div>`;
+    } else {
+      html += `<div style="max-height:260px;overflow-y:auto;font-size:12px;">` + raws.slice(0, 60).map(p =>
+        `<div style="padding:5px 0;border-bottom:1px solid var(--border);">🔗 <strong>${escapeHtml(p.raw_name)}</strong> + <code>${escapeHtml(p.jpg_name)}</code></div>`
+      ).join("") + `</div>`;
+    }
+    html += `</div></div>`;
+
+    html += `<div class="dup-group" style="margin-top:12px;"><div class="dup-group-head"><span>🖼️ Tespit Edilen Ekran Görüntüleri</span><span class="pill pill-warn">${shots.length} adet</span></div>`;
+    if (!shots.length) {
+      html += `<div style="font-size:12px;color:var(--muted);">Ekran görüntüsü tespit edilmedi.</div>`;
+    } else {
+      html += `<div class="mini-thumbs">` + shots.slice(0, 40).map(sid =>
+        `<img class="mini-thumb" src="/api/thumb?id=${sid}" loading="lazy" onclick="openModal('${sid}')" title="Önizlemek için tıklayın" />`
+      ).join("") + `</div><div style="font-size:11.5px;color:var(--muted);margin-top:8px;">Aşağıdaki ayarlardan ekran görüntülerini ayrı klasöre ayırabilir, normal arşivde tutabilir veya Silinecekler'e gönderebilirsiniz.</div>`;
+    }
+    html += `</div>`;
+
+    box.innerHTML = html;
   }
 
   function onClusterNameChange(cid, val) {
@@ -1937,51 +2648,58 @@
     if (!orgPlan) return;
 
     const simGroups = orgPlan.similar_groups || [];
+    const simVidGroups = orgPlan.similar_video_groups || [];
     const exGroups = orgPlan.exact_groups || [];
+    const qIssues = orgPlan.quality_issues || [];
     const dupFolders = orgPlan.duplicate_folders || [];
     const emptyDirs = orgPlan.empty_dirs || [];
 
     let html = `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center;justify-content:space-between;">
         <div style="display:flex;gap:6px;flex-wrap:wrap;">
-          <button class="btn btn-sm ${dupSubFilter === "all" ? "btn-primary" : ""}" onclick="setDupSubFilter('all')">Tümü (${simGroups.length + exGroups.length} grup)</button>
+          <button class="btn btn-sm ${dupSubFilter === "all" ? "btn-primary" : ""}" onclick="setDupSubFilter('all')">Tümü (${simGroups.length + simVidGroups.length + exGroups.length} grup)</button>
           <button class="btn btn-sm ${dupSubFilter === "similar" ? "btn-primary" : ""}" onclick="setDupSubFilter('similar')">🖼️ Benzer Resimler (${simGroups.length})</button>
-          <button class="btn btn-sm ${dupSubFilter === "exact" ? "btn-primary" : ""}" onclick="setDupSubFilter('exact')">📄 Birebir Aynı Dosyalar (${exGroups.length})</button>
+          <button class="btn btn-sm ${dupSubFilter === "similar_video" ? "btn-primary" : ""}" onclick="setDupSubFilter('similar_video')">🎬 Benzer Videolar (${simVidGroups.length})</button>
+          <button class="btn btn-sm ${dupSubFilter === "exact" ? "btn-primary" : ""}" onclick="setDupSubFilter('exact')">📄 Birebir Aynı (${exGroups.length})</button>
+          <button class="btn btn-sm ${dupSubFilter === "blurry" ? "btn-primary" : ""}" onclick="setDupSubFilter('blurry')">🌫️ Bulanık / Kazara (${qIssues.length})</button>
           <button class="btn btn-sm ${dupSubFilter === "folders" ? "btn-primary" : ""}" onclick="setDupSubFilter('folders')">📁 Tekrarlayan Klasörler (${dupFolders.length})</button>
         </div>
-        <span style="font-size:12px;color:var(--muted);">Her karttaki butona tıklayarak bir dosyanın <strong>Korunacak</strong> veya <strong>Silinecekler</strong> kararını değiştirebilirsiniz.</span>
+        <span style="font-size:12px;color:var(--muted);">Her karttaki butona tıklayarak <strong>Korunacak ↔ Silinecekler</strong> kararını değiştirebilirsiniz.</span>
       </div>
     `;
 
     let groupsToShow = [];
-    if (dupSubFilter === "all" || dupSubFilter === "similar") {
-      groupsToShow = groupsToShow.concat(simGroups);
-    }
-    if (dupSubFilter === "all" || dupSubFilter === "exact") {
-      groupsToShow = groupsToShow.concat(exGroups);
-    }
+    if (dupSubFilter === "all" || dupSubFilter === "similar") groupsToShow = groupsToShow.concat(simGroups);
+    if (dupSubFilter === "all" || dupSubFilter === "similar_video") groupsToShow = groupsToShow.concat(simVidGroups);
+    if (dupSubFilter === "all" || dupSubFilter === "exact") groupsToShow = groupsToShow.concat(exGroups);
 
-    if (dupSubFilter !== "folders") {
-      if (!groupsToShow.length) {
+    if (dupSubFilter !== "folders" && dupSubFilter !== "blurry") {
+      if (!groupsToShow.length && !(dupSubFilter === "all" && qIssues.length)) {
         html += `<div class="empty-state">Bu kategoride benzer veya birebir aynı dosya tespit edilmedi.</div>`;
       } else {
         groupsToShow.slice(0, 60).forEach(g => {
           const isSim = g.type === "similar";
+          const isSimVid = g.type === "similar_video";
+          const title = isSimVid
+            ? "🎬 Benzer Video Grubu"
+            : (isSim ? (g.is_burst ? "⚡ Seri Çekim (Burst) Grubu — En Net Kare Korundu" : "🖼️ Benzer Resim Grubu") : "📄 Birebir Aynı Dosya Grubu");
           html += `
             <div class="dup-group">
               <div class="dup-group-head">
-                <span>${isSim ? "🖼️ Benzer Resim Grubu" : "📄 Birebir Aynı Dosya Grubu"} <code>${escapeHtml(g.group_id)}</code></span>
-                <span class="pill ${isSim ? "pill-warn" : "pill-danger"}">${g.members.length} dosya</span>
+                <span>${title} <code>${escapeHtml(g.group_id)}</code></span>
+                <span class="pill ${(isSim || isSimVid) ? "pill-warn" : "pill-danger"}">${g.members.length} dosya</span>
               </div>
               <div class="dup-members">
           `;
           g.members.forEach(m => {
             const del = isMarkedForDelete(m.id);
             const dimTxt = (m.width && m.height) ? `${m.width}×${m.height} • ` : "";
+            const durTxt = m.duration ? `${m.duration}sn • ` : "";
+            const sharpTxt = m.sharpness ? `Netlik:${m.sharpness} • ` : "";
             const canThumb = m.kind === "image" || m.kind === "video";
             const simBadge = m.is_keeper
-              ? `<span class="pill pill-green">⭐ En Kaliteli Asıl</span>`
-              : (isSim ? `<span class="pill pill-warn">%${m.similarity} benzer</span>` : `<span class="pill pill-danger">Birebir Aynı</span>`);
+              ? `<span class="pill pill-green">⭐ En Net &amp; Kaliteli Asıl</span>`
+              : ((isSim || isSimVid) ? `<span class="pill pill-warn">%${m.similarity} benzer</span>` : `<span class="pill pill-danger">Birebir Aynı</span>`);
 
             html += `
               <div class="dup-member ${del ? "del" : "keep"}">
@@ -1991,7 +2709,7 @@
                 <div class="dup-body">
                   <div class="file-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
                   <div class="file-path" title="${escapeHtml(m.rel_path)}">${escapeHtml(m.rel_path)}</div>
-                  <div style="color:var(--muted);">${dimTxt}${formatBytes(m.size)}</div>
+                  <div style="color:var(--muted);">${dimTxt}${durTxt}${sharpTxt}${formatBytes(m.size)}</div>
                   <div style="display:flex;gap:4px;flex-wrap:wrap;margin:2px 0;">${simBadge}</div>
                   <button class="btn btn-sm ${del ? "btn-danger" : "btn-success"}" style="width:100%;justify-content:center;margin-top:4px;" onclick="toggleMemberDelete('${m.id}')">
                     ${del ? "🗑️ Silinecekler'e Gidecek (Koru)" : "✅ Arşivde Korunacak (Ayır)"}
@@ -2002,9 +2720,33 @@
           });
           html += `</div></div>`;
         });
-        if (groupsToShow.length > 60) {
-          html += `<div style="font-size:12px;color:var(--muted);text-align:center;margin-top:8px;">İlk 60 grup gösteriliyor — tüm ${groupsToShow.length} grup arşivleme sırasında otomatik işlenecektir.</div>`;
-        }
+      }
+    }
+
+    if (dupSubFilter === "all" || dupSubFilter === "blurry") {
+      if (qIssues.length) {
+        html += `<div class="dup-group"><div class="dup-group-head"><span>🌫️ Bulanık, Çok Karanlık / Cep İçi Kazara Çekimler</span><span class="pill pill-warn">${qIssues.length} fotoğraf</span></div><div class="dup-members">`;
+        qIssues.slice(0, 60).forEach(q => {
+          const del = isMarkedForDelete(q.id);
+          html += `
+            <div class="dup-member ${del ? "del" : "keep"}">
+              <div class="dup-thumb" onclick="openModal('${q.id}')">
+                <img src="/api/thumb?id=${q.id}" loading="lazy" onerror="this.style.display='none'" />
+              </div>
+              <div class="dup-body">
+                <div class="file-name" title="${escapeHtml(q.name)}">${escapeHtml(q.name)}</div>
+                <div style="color:#fcd34d;font-size:11px;">${escapeHtml(q.reason)}</div>
+                <div style="color:var(--muted);">${formatBytes(q.size)}</div>
+                <button class="btn btn-sm ${del ? "btn-danger" : "btn-success"}" style="width:100%;justify-content:center;margin-top:4px;" onclick="toggleMemberDelete('${q.id}')">
+                  ${del ? "🗑️ Silinecekler'e Gidecek (Koru)" : "✅ Arşivde Korunacak (Ayır)"}
+                </button>
+              </div>
+            </div>
+          `;
+        });
+        html += `</div></div>`;
+      } else if (dupSubFilter === "blurry") {
+        html += `<div class="empty-state">Bulanık veya kazara karanlık/cep içi çekim tespit edilmedi!</div>`;
       }
     }
 
@@ -2102,12 +2844,18 @@
     const payload = {
       dest_dir: destDir,
       mode,
+      verify_sha256: document.getElementById("optVerifySha256").checked,
+      resume: document.getElementById("optResumeCheckpoint").checked,
       auto_fix_access: document.getElementById("optFixAccess").checked,
       auto_fix_media: document.getElementById("optFixMedia").checked,
       fix_exif_dates: document.getElementById("optFixDates").checked,
       group_events: document.getElementById("optGroupEvents").checked,
       include_non_media: document.getElementById("optIncludeNonMedia").checked,
       isolate_corrupt: document.getElementById("optIsolateCorrupt").checked,
+      isolate_blurry: document.getElementById("optIsolateBlurry").checked,
+      standardize_names: document.getElementById("optStandardizeNames").checked,
+      screenshot_mode: document.getElementById("optScreenshotMode").value,
+      raw_pair_mode: document.getElementById("optRawPairMode").value,
       custom_cluster_names: customClusterNames,
       keep_overrides: Array.from(keepOverrides),
       delete_overrides: Array.from(deleteOverrides),
@@ -2146,9 +2894,10 @@
 
     if (st.running) {
       document.getElementById("orgExecHeadline").textContent =
-        `🚀 Arşivleniyor ve Düzeltiliyor... ${st.done} / ${st.total} (%${pct})`;
+        `🚀 Arşivleniyor ve Doğrulanıyor... ${st.done} / ${st.total} (%${pct})`;
       document.getElementById("orgExecSub").textContent =
-        `İşleniyor: ${st.current_file}  •  📦 Arşivlenen: ${st.archived}  •  🗑️ Silinecekler: ${st.moved_to_delete}  •  🛠️ Düzeltilen: ${st.auto_fixed}` +
+        `İşleniyor: ${st.current_file}  •  📦 Arşiv: ${st.archived}  •  🗑️ Silinecekler: ${st.moved_to_delete}  •  🔐 SHA-256: ${st.verified_sha256 || 0}  •  🛠️ Düzeltilen: ${st.auto_fixed}` +
+        (st.skipped_resumed ? `  •  ⏯️ Devam Atlanan: ${st.skipped_resumed}` : "") +
         (st.failed ? `  •  ⚠️ Hata: ${st.failed}` : "");
       return;
     }
@@ -2157,14 +2906,394 @@
     document.getElementById("btnExecOrganize").disabled = false;
     document.getElementById("btnCancelExec").style.display = "none";
     document.getElementById("orgExecHeadline").textContent =
-      `✅ Tamamlandı! (${st.archived} arşivlendi • ${st.moved_to_delete} Silinecekler'e ayrıldı • ${st.auto_fixed} otomatik düzeltildi)`;
+      `✅ Tamamlandı! (${st.archived} arşivlendi • ${st.moved_to_delete} Silinecekler • 🔐 ${st.verified_sha256 || 0} SHA-256 doğrulandı • 🛠️ ${st.auto_fixed} düzeltildi)`;
     document.getElementById("orgExecSub").textContent =
       `Arşiv: ${st.dest_dir}  •  Silinecekler: ${st.silinecekler_dir}` +
+      (st.skipped_resumed ? `  •  ⏯️ Kaldığı yerden ${st.skipped_resumed} dosya atlandı` : "") +
       (st.failed ? `  •  ⚠️ ${st.failed} hata (${(st.messages || [])[0] || ""})` : "");
     const doneActions = document.getElementById("orgExecDoneActions");
     doneActions.style.display = "flex";
     document.getElementById("btnUndoMove").style.display = st.can_undo ? "inline-flex" : "none";
+    checkOrgCheckpoint();
     showToast(`✅ Arşivleme tamamlandı! ${st.archived} dosya arşivlendi, ${st.moved_to_delete} dosya Silinecekler klasörüne ayrıldı.`, 7000);
+  }
+
+  async function checkOrgCheckpoint() {
+    const destDir = (document.getElementById("orgDestDir")?.value || "").trim();
+    const banner = document.getElementById("cpBanner");
+    if (!destDir || !banner) return;
+    try {
+      const cp = await api(`/api/organize/checkpoint?dest_dir=${encodeURIComponent(destDir)}`);
+      if (cp && cp.exists) {
+        document.getElementById("cpBannerText").textContent =
+          `⏯️ Yarım kalmış aktarım kaydı bulundu (${cp.completed_count} / ${cp.total} dosya tamamlanmış). 'Kaldığı yerden devam et' seçiliyken doğrudan devam edecektir!`;
+        banner.classList.add("show");
+      } else {
+        banner.classList.remove("show");
+      }
+    } catch (_) {}
+  }
+
+  async function exportToApplePhotos() {
+    const targetDir = lastExecDestDir || document.getElementById("orgDestDir").value.trim();
+    if (!targetDir) {
+      showToast("Önce arşivleme yapın veya hedef klasörü belirtin.");
+      return;
+    }
+    showToast("🍎 Apple Fotoğraflar (Photos.app) albümleri oluşturulup aktarılıyor...");
+    const res = await api("/api/photos/export", {
+      method: "POST",
+      body: JSON.stringify({ archive_dir: targetDir }),
+    });
+    showToast((res.ok ? "✅ " : "ℹ️ ") + (res.message || "Tamamlandı"), 7000);
+  }
+
+  // =========================================================================
+  // SEKME 3: İKİ DİSK / KLASÖR KARŞILAŞTIR & EŞİTLE (DIFF & SYNC)
+  // =========================================================================
+  let diffTimer = null;
+
+  async function pickDiffPath(which) {
+    const res = await api("/api/pick-folder", {
+      method: "POST",
+      body: JSON.stringify({ single: true, prompt: `Disk / Klasör ${which} konumunu seçin:` }),
+    });
+    const paths = res.paths || [];
+    if (paths.length) {
+      document.getElementById(which === "A" ? "diffPathA" : "diffPathB").value = paths[0];
+    }
+  }
+
+  async function startDiffCompare() {
+    const path_a = document.getElementById("diffPathA").value.trim();
+    const path_b = document.getElementById("diffPathB").value.trim();
+    const res = await api("/api/diff/compare", {
+      method: "POST",
+      body: JSON.stringify({ path_a, path_b }),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "Karşılaştırma başlatılamadı"));
+      return;
+    }
+    document.getElementById("diffProgress").classList.add("active");
+    document.getElementById("btnCancelDiff").style.display = "inline-flex";
+    clearInterval(diffTimer);
+    diffTimer = setInterval(pollDiffStatus, 500);
+    pollDiffStatus();
+  }
+
+  async function startDiffSync(direction) {
+    const verify_sha256 = document.getElementById("diffVerifySha").checked;
+    const res = await api("/api/diff/sync", {
+      method: "POST",
+      body: JSON.stringify({ direction, verify_sha256 }),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "Eşitleme başlatılamadı"));
+      return;
+    }
+    document.getElementById("diffProgress").classList.add("active");
+    document.getElementById("btnCancelDiff").style.display = "inline-flex";
+    clearInterval(diffTimer);
+    diffTimer = setInterval(pollDiffStatus, 500);
+    pollDiffStatus();
+  }
+
+  async function cancelDiffSync() {
+    await api("/api/diff/cancel", { method: "POST", body: "{}" });
+    showToast("İşlem durduruluyor...");
+  }
+
+  async function pollDiffStatus() {
+    const st = await api("/api/diff/status");
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById("diffFill").style.width = pct + "%";
+
+    if (st.running) {
+      document.getElementById("diffHeadline").textContent = `${st.stage} (%${pct})`;
+      document.getElementById("diffSub").textContent = st.current_file
+        ? `İşleniyor (${st.done}/${st.total}): ${st.current_file}`
+        : `İşleniyor: ${st.done}/${st.total}`;
+      return;
+    }
+
+    clearInterval(diffTimer);
+    document.getElementById("btnCancelDiff").style.display = "none";
+
+    if (st.error) {
+      document.getElementById("diffHeadline").textContent = "⚠️ Hata: " + st.error;
+      return;
+    }
+
+    if (st.phase === "sync" && st.sync) {
+      document.getElementById("diffHeadline").textContent =
+        `✅ Eşitleme Tamamlandı! (${st.sync.copied} kopyalandı • 🔐 ${st.sync.verified} SHA-256 doğrulandı • ${formatBytes(st.sync.bytes_copied)})`;
+      document.getElementById("diffSub").textContent = st.sync.failed ? `⚠️ ${st.sync.failed} hata oluştu.` : "Tüm eksik dosyalar doğrulamalı aktarıldı.";
+      showToast(`✅ ${st.sync.copied} dosya başarıyla eşitlendi!`, 6000);
+    } else if (st.diff) {
+      document.getElementById("diffHeadline").textContent = "✅ Karşılaştırma Tamamlandı!";
+      document.getElementById("diffSub").textContent = `Disk A: ${st.diff.total_a} dosya • Disk B: ${st.diff.total_b} dosya • Ortak: ${st.diff.both_count}`;
+      renderDiffResults(st.diff);
+    }
+  }
+
+  function renderDiffResults(d) {
+    document.getElementById("diffResultsArea").style.display = "block";
+    document.getElementById("diffKpis").innerHTML = `
+      <div class="org-kpi" style="border-color:rgba(245,158,11,0.5);">
+        <div class="k-val" style="color:#fcd34d;">${d.only_a_count}</div>
+        <div class="k-lbl">📌 Sadece A'da (B'de Eksik • ${formatBytes(d.only_a_bytes)})</div>
+      </div>
+      <div class="org-kpi" style="border-color:rgba(16,185,129,0.5);">
+        <div class="k-val" style="color:#6ee7b7;">${d.both_count}</div>
+        <div class="k-lbl">✅ Her İkisinde Ortak (${formatBytes(d.both_bytes)})</div>
+      </div>
+      <div class="org-kpi" style="border-color:rgba(59,130,246,0.5);">
+        <div class="k-val" style="color:#93c5fd;">${d.only_b_count}</div>
+        <div class="k-lbl">📌 Sadece B'de (A'da Eksik • ${formatBytes(d.only_b_bytes)})</div>
+      </div>
+    `;
+    document.getElementById("diffBadgeA").textContent = `${d.only_a_count} dosya`;
+    document.getElementById("diffBadgeB").textContent = `${d.only_b_count} dosya`;
+
+    const fmtList = arr => arr.length
+      ? arr.map(f => `<div style="padding:5px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;gap:8px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(f.rel_path)}">${escapeHtml(f.rel_path)}</span><span style="color:var(--muted);flex-shrink:0;">${formatBytes(f.size)}</span></div>`).join("")
+      : `<div style="color:var(--muted);padding:12px;">Eksik dosya yok — tamamı mevcut!</div>`;
+    document.getElementById("diffListA").innerHTML = fmtList(d.only_in_a_sample || []);
+    document.getElementById("diffListB").innerHTML = fmtList(d.only_in_b_sample || []);
+  }
+
+  // =========================================================================
+  // SEKME 4: AKILLI VİDEO SIKIŞTIRICI
+  // =========================================================================
+  let compVideos = [];
+  let compSelected = new Set();
+  let compTimer = null;
+
+  async function loadCompressCandidates() {
+    const data = await api("/api/compress/candidates");
+    compVideos = data.videos || [];
+    compSelected = new Set(compVideos.map(v => v.id));
+    renderCompressList();
+  }
+
+  function selectCompVideos(mode) {
+    if (mode === "all") compSelected = new Set(compVideos.map(v => v.id));
+    else if (mode === "large") compSelected = new Set(compVideos.filter(v => v.size >= 50 * 1024 * 1024).map(v => v.id));
+    else compSelected.clear();
+    renderCompressList();
+  }
+
+  function toggleCompVid(id, chk) {
+    if (chk) compSelected.add(id);
+    else compSelected.delete(id);
+    updateCompSummary();
+  }
+
+  function updateCompSummary() {
+    const selVids = compVideos.filter(v => compSelected.has(v.id));
+    const totBytes = selVids.reduce((a, v) => a + v.size, 0);
+    const estSave = Math.round(totBytes * 0.55);
+    document.getElementById("compSummaryText").textContent =
+      `${selVids.length} / ${compVideos.length} video seçili (${formatBytes(totBytes)} — tahmini ~${formatBytes(estSave)} tasarruf)`;
+  }
+
+  function renderCompressList() {
+    const box = document.getElementById("compListBox");
+    updateCompSummary();
+    if (!compVideos.length) {
+      box.innerHTML = `<div class="empty-state">Henüz taranmış video yok. Önce <strong>1. Tarama &amp; Sağlık</strong> sekmesinden SSD veya klasör tarayın.</div>`;
+      return;
+    }
+    let html = `<table class="fix-table"><thead><tr><th style="width:34px;"></th><th>Video</th><th>Format</th><th>Boyut</th></tr></thead><tbody>`;
+    compVideos.slice(0, 200).forEach(v => {
+      const checked = compSelected.has(v.id) ? "checked" : "";
+      html += `
+        <tr>
+          <td><input type="checkbox" ${checked} onchange="toggleCompVid('${v.id}', this.checked)" /></td>
+          <td><a href="#" style="color:#93c5fd;text-decoration:none;font-weight:600;" onclick="event.preventDefault(); openModal('${v.id}')">${escapeHtml(v.name)}</a><div style="font-size:11px;color:var(--muted);">${escapeHtml(v.rel_path)}</div></td>
+          <td><code>${escapeHtml(v.ext)}</code></td>
+          <td><strong>${formatBytes(v.size)}</strong></td>
+        </tr>
+      `;
+    });
+    html += `</tbody></table>`;
+    box.innerHTML = html;
+  }
+
+  async function startVideoCompress() {
+    const ids = Array.from(compSelected);
+    if (!ids.length) {
+      showToast("Lütfen en az bir video seçin.");
+      return;
+    }
+    const payload = {
+      ids,
+      codec: document.getElementById("compCodec").value,
+      quality: document.getElementById("compQuality").value,
+      max_height: parseInt(document.getElementById("compMaxH").value, 10) || 0,
+      replace_mode: document.getElementById("compReplaceMode").checked,
+      dest_dir: document.getElementById("compDestDir").value.trim(),
+    };
+    const res = await api("/api/compress/start", { method: "POST", body: JSON.stringify(payload) });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "Sıkıştırma başlatılamadı"));
+      return;
+    }
+    document.getElementById("btnStartCompress").disabled = true;
+    document.getElementById("compProgress").classList.add("active");
+    document.getElementById("btnCancelComp").style.display = "inline-flex";
+    clearInterval(compTimer);
+    compTimer = setInterval(pollCompressStatus, 600);
+    pollCompressStatus();
+  }
+
+  async function cancelVideoCompress() {
+    await api("/api/compress/cancel", { method: "POST", body: "{}" });
+    showToast("Video sıkıştırma durduruluyor...");
+  }
+
+  async function pollCompressStatus() {
+    const st = await api("/api/compress/status");
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById("compFill").style.width = pct + "%";
+
+    if (st.running) {
+      document.getElementById("compHeadline").textContent =
+        `🗜️ Sıkıştırılıyor... ${st.done}/${st.total} (%${pct}) • Kazanılan: ${formatBytes(st.saved_bytes)} (%${st.saved_pct})`;
+      document.getElementById("compSub").textContent = `İşleniyor: ${st.current_file}  •  Sıkıştırılan: ${st.compressed}  •  Atlanan: ${st.skipped}`;
+      return;
+    }
+    clearInterval(compTimer);
+    document.getElementById("btnStartCompress").disabled = false;
+    document.getElementById("btnCancelComp").style.display = "none";
+    document.getElementById("compHeadline").textContent =
+      `✅ Video Sıkıştırma Bitti! ${st.compressed} video sıkıştırıldı — Kazanılan Alan: ${formatBytes(st.saved_bytes)} (%${st.saved_pct})`;
+    document.getElementById("compSub").textContent =
+      `Önce: ${formatBytes(st.orig_bytes)} → Sonra: ${formatBytes(st.new_bytes)} • Atlanan: ${st.skipped} • Hata: ${st.failed}`;
+    showToast(`🗜️ Tamamlandı! ${formatBytes(st.saved_bytes)} (%${st.saved_pct}) alan kazanıldı.`, 7000);
+  }
+
+  // =========================================================================
+  // SEKME 5: SSD SAĞLIK ANALİZİ & DİSK DOLULUK HARİTASI
+  // =========================================================================
+  async function runSsdHealthCheck() {
+    const target = document.getElementById("healthTargetPath").value.trim() || Array.from(selectedTargets)[0] || "";
+    const btn = document.getElementById("btnRunHealth");
+    btn.disabled = true;
+    btn.textContent = "⏳ Test ediliyor...";
+    try {
+      const res = await api("/api/health/analyze", {
+        method: "POST",
+        body: JSON.stringify({ path: target }),
+      });
+      if (!res.ok) {
+        showToast("⚠️ " + (res.error || "Sağlık testi yapılamadı"));
+        return;
+      }
+      const m = res.metrics || {};
+      const sm = res.smart || {};
+      const warnsHtml = (res.warnings || []).length
+        ? (res.warnings || []).map(w => `<div class="disk-warn">⚠️ ${escapeHtml(w)}</div>`).join("")
+        : `<div style="font-size:12.5px;color:#6ee7b7;margin-top:8px;">✅ Herhangi bir erken bozulma veya okuma gecikmesi belirtisi görülmedi.</div>`;
+      const recsHtml = (res.recommendations || []).map(r => `<li style="margin:4px 0;">${escapeHtml(r)}</li>`).join("");
+
+      document.getElementById("healthResultBox").innerHTML = `
+        <div class="health-hero">
+          <div class="health-ring ${res.level}">${res.score}</div>
+          <div style="flex:1;min-width:240px;">
+            <div style="font-size:17px;font-weight:750;">${escapeHtml(res.verdict)}</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:2px;">Hedef: <code>${escapeHtml(res.target)}</code> • S.M.A.R.T.: <strong>${escapeHtml(sm.status)}</strong></div>
+            <div class="org-kpis" style="margin:10px 0 0;">
+              <div class="org-kpi"><div class="k-val" style="font-size:17px;color:#93c5fd;">${m.read_mb_s} MB/sn</div><div class="k-lbl">⚡ Okuma Hızı (${m.sampled_mb} MB test)</div></div>
+              <div class="org-kpi"><div class="k-val" style="font-size:17px;color:${m.max_latency_ms > 500 ? "#fca5a5" : "#6ee7b7"};">${m.max_latency_ms} ms</div><div class="k-lbl">⏱️ En Yüksek I/O Gecikmesi</div></div>
+              <div class="org-kpi"><div class="k-val" style="font-size:17px;color:${m.zeroed_count ? "#fca5a5" : "#6ee7b7"};">${m.zeroed_count} / ${m.corrupt_count}</div><div class="k-lbl">💥 Sıfırlanmış / Hasarlı Dosya</div></div>
+              <div class="org-kpi"><div class="k-val" style="font-size:17px;">%${m.disk_used_pct}</div><div class="k-lbl">💾 Doluluk (${m.disk_free_gb} / ${m.disk_total_gb} GB boş)</div></div>
+            </div>
+          </div>
+        </div>
+        ${warnsHtml}
+        <div style="margin-top:10px;font-size:12.5px;color:var(--muted);">
+          <strong>Öneriler:</strong>
+          <ul style="padding-left:18px;margin-top:4px;">${recsHtml}</ul>
+        </div>
+      `;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "🩺 SSD Sağlık & Hız Testini Başlat";
+    }
+  }
+
+  async function loadSpaceMap() {
+    const box = document.getElementById("spaceMapBox");
+    const data = await api("/api/spacemap");
+    if (!data || !data.total_files) {
+      box.innerHTML = `<div class="empty-state">Tarama yaptıktan sonra <strong>🔄 Haritayı Güncelle</strong> butonuna tıklayarak SSD doluluk haritasını görün.</div>`;
+      return;
+    }
+
+    const colorMap = {
+      video: "#3b82f6",
+      image: "#10b981",
+      archive: "#8b5cf6",
+      document: "#f59e0b",
+      audio: "#ec4899",
+      other: "#64748b",
+    };
+    const labelMap = {
+      video: "🎥 Videolar",
+      image: "📷 Fotoğraflar",
+      archive: "📦 Arşivler",
+      document: "📄 Belgeler",
+      audio: "🎵 Ses",
+      other: "📎 Diğer",
+    };
+
+    const segs = (data.categories || []).map(c =>
+      `<div style="width:${Math.max(1.5, c.pct)}%;background:${colorMap[c.kind] || "#64748b"};" title="${labelMap[c.kind] || c.kind}: ${formatBytes(c.bytes)} (%${c.pct})"></div>`
+    ).join("");
+
+    const legends = (data.categories || []).map(c =>
+      `<span class="pill" style="border-left:4px solid ${colorMap[c.kind] || "#64748b"};">${labelMap[c.kind] || c.kind}: <strong>${formatBytes(c.bytes)}</strong> (%${c.pct} • ${c.count})</span>`
+    ).join(" ");
+
+    const topF = (data.top_folders || []).slice(0, 20);
+    const maxFB = Math.max(1, ...topF.map(f => f.bytes));
+    const folderBars = topF.map(f => `
+      <div class="bar-row">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${escapeHtml(f.folder)}">📁 ${escapeHtml(f.folder)}</span>
+        <div class="mini-bar-bg"><div class="mini-bar-fill" style="width:${Math.max(2, Math.round((f.bytes / maxFB) * 100))}%;"></div></div>
+        <span><strong>${formatBytes(f.bytes)}</strong> (${f.count})</span>
+      </div>
+    `).join("");
+
+    const largestRows = (data.largest_files || []).map((f, idx) => `
+      <tr>
+        <td>${idx + 1}</td>
+        <td><a href="#" style="color:#93c5fd;text-decoration:none;font-weight:600;" onclick="event.preventDefault(); openModal('${f.id}')">${escapeHtml(f.name)}</a><div style="font-size:11px;color:var(--muted);">${escapeHtml(f.rel_path)}</div></td>
+        <td><code>${escapeHtml(f.ext || f.kind)}</code></td>
+        <td><strong>${formatBytes(f.size)}</strong></td>
+        <td><button class="btn btn-sm" onclick="openInMac('${f.id}', 'reveal')">📂 Göster</button></td>
+      </tr>
+    `).join("");
+
+    box.innerHTML = `
+      <div style="font-size:13.5px;font-weight:650;">Toplam Taranan Veri: <span style="color:#6ee7b7;">${formatBytes(data.total_bytes)}</span> (${data.total_files} dosya)</div>
+      <div class="stacked-bar">${segs}</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">${legends}</div>
+
+      <div class="dup-group">
+        <div class="dup-group-head"><span>📁 En Çok Yer Kaplayan Klasörler</span><span class="pill pill-blue">İlk ${topF.length}</span></div>
+        ${folderBars}
+      </div>
+
+      <div class="dup-group">
+        <div class="dup-group-head"><span>🐘 En Büyük 50 Dosya</span></div>
+        <div style="max-height:380px;overflow-y:auto;">
+          <table class="fix-table"><thead><tr><th>#</th><th>Dosya</th><th>Tür</th><th>Boyut</th><th>İşlem</th></tr></thead><tbody>${largestRows}</tbody></table>
+        </div>
+      </div>
+    `;
   }
 
   async function openOrgDir(which) {

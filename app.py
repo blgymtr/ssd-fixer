@@ -36,6 +36,13 @@ if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
 from organizer import ArchiveExecutor, HAS_PIL, SmartAnalyzer  # noqa: E402
+from toolkit import (  # noqa: E402
+    DiskDiffSyncManager,
+    VideoCompressorManager,
+    analyze_ssd_health,
+    compute_disk_space_map,
+    export_to_apple_photos,
+)
 
 UI_DIR = BASE_DIR / "ui"
 CACHE_DIR = Path(tempfile.gettempdir()) / "ssd_medya_kurtarici_cache"
@@ -175,6 +182,9 @@ def check_available_tools():
         "pillow": HAS_PIL,
         "default_rescue_dir": str(DEFAULT_RESCUE_DIR),
         "default_archive_dir": str(DEFAULT_ARCHIVE_DIR),
+        "default_compress_dir": str(Path.home() / "Desktop" / "SSD_Sikistirilan_Videolar"),
+        "smartctl": shutil.which("smartctl") is not None,
+        "is_mac": IS_MAC,
     }
     return tools
 
@@ -869,6 +879,8 @@ class ScanManager:
 SCANNER = ScanManager()
 ANALYZER = SmartAnalyzer(CACHE_DIR)
 ARCHIVER = ArchiveExecutor()
+DIFFSYNC = DiskDiffSyncManager()
+COMPRESSOR = VideoCompressorManager()
 
 
 class StrictVerifyManager:
@@ -1757,14 +1769,52 @@ class AppHandler(BaseHTTPRequestHandler):
                 "clusters": plan["clusters"],
                 "exact_groups": plan["exact_groups"],
                 "similar_groups": plan["similar_groups"],
+                "similar_video_groups": plan.get("similar_video_groups", []),
+                "quality_issues": plan.get("quality_issues", []),
+                "screenshot_ids": plan.get("screenshot_ids", []),
+                "live_pairs": plan.get("live_pairs", []),
+                "raw_pairs": plan.get("raw_pairs", []),
                 "duplicate_folders": plan["duplicate_folders"],
                 "empty_dirs": plan["empty_dirs"],
                 "auto_fix_candidates": plan["auto_fix_candidates"],
                 "to_delete_map": plan["to_delete_map"],
             })
 
+        if path == "/api/organize/checkpoint":
+            dest_dir = qs.get("dest_dir", [""])[0]
+            return self._send_json(ArchiveExecutor.inspect_checkpoint(dest_dir))
+
         if path == "/api/organize/exec/status":
             return self._send_json(ARCHIVER.status())
+
+        if path == "/api/diff/status":
+            return self._send_json(DIFFSYNC.status())
+
+        if path == "/api/compress/status":
+            return self._send_json(COMPRESSOR.status())
+
+        if path == "/api/compress/candidates":
+            with SCANNER.lock:
+                vids = [
+                    {
+                        "id": i["id"],
+                        "name": i["name"],
+                        "rel_path": i["rel_path"],
+                        "path": i["path"],
+                        "ext": i["ext"],
+                        "size": i["size"],
+                    }
+                    for i in SCANNER.items
+                    if i["kind"] == "video" and i.get("size", 0) > 0 and not i.get("is_corrupt")
+                ]
+            vids.sort(key=lambda x: x["size"], reverse=True)
+            total_bytes = sum(v["size"] for v in vids)
+            return self._send_json({"videos": vids, "total_count": len(vids), "total_bytes": total_bytes})
+
+        if path == "/api/spacemap":
+            with SCANNER.lock:
+                items_copy = list(SCANNER.items)
+            return self._send_json(compute_disk_space_map(items_copy))
 
         if path == "/api/items":
             flt = qs.get("filter", ["problem"])[0]
@@ -1901,6 +1951,47 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if path == "/api/organize/undo":
             res = ARCHIVER.undo_last_move()
+            return self._send_json(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/diff/compare":
+            ok, msg = DIFFSYNC.start_compare(body.get("path_a", ""), body.get("path_b", ""))
+            return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/diff/sync":
+            direction = body.get("direction", "a_to_b")
+            verify = bool(body.get("verify_sha256", True))
+            ok, msg = DIFFSYNC.start_sync(direction=direction, verify_sha256=verify)
+            return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/diff/cancel":
+            DIFFSYNC.cancel()
+            return self._send_json({"ok": True})
+
+        if path == "/api/health/analyze":
+            target = body.get("path", "").strip() or SCANNER.target_path
+            with SCANNER.lock:
+                items_copy = list(SCANNER.items)
+                errs_copy = list(SCANNER.errors)
+            res = analyze_ssd_health(target, items_copy, errs_copy)
+            return self._send_json(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/compress/start":
+            ids = set(body.get("ids") or [])
+            with SCANNER.lock:
+                if body.get("all_videos") or not ids:
+                    vids = [i for i in SCANNER.items if i["kind"] == "video" and i.get("size", 0) > 0 and not i.get("is_corrupt")]
+                else:
+                    vids = [i for i in SCANNER.items if i["id"] in ids]
+            ok, msg = COMPRESSOR.start(vids, body)
+            return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/compress/cancel":
+            COMPRESSOR.cancel()
+            return self._send_json({"ok": True})
+
+        if path == "/api/photos/export":
+            archive_dir = body.get("archive_dir", "").strip()
+            res = export_to_apple_photos(archive_dir)
             return self._send_json(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
 
         if path == "/api/verify/start":

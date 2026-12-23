@@ -217,9 +217,22 @@ OFFLINE_PLACES = [
 
 # Hassasiyet profilleri (128-bit h+v dHash Hamming + 2x2 RGB renk farkı + en-boy oranı farkı)
 SIMILARITY_PROFILES = {
-    "strict": {"max_hamming": 10, "max_color": 22.0, "max_aspect": 0.12},
-    "balanced": {"max_hamming": 18, "max_color": 35.0, "max_aspect": 0.22},
-    "broad": {"max_hamming": 28, "max_color": 48.0, "max_aspect": 0.35},
+    "strict": {"max_hamming": 10, "max_color": 22.0, "max_aspect": 0.12, "vid_hamming": 12},
+    "balanced": {"max_hamming": 18, "max_color": 35.0, "max_aspect": 0.22, "vid_hamming": 20},
+    "broad": {"max_hamming": 28, "max_color": 48.0, "max_aspect": 0.35, "vid_hamming": 30},
+}
+
+RAW_CAMERA_EXTS = {
+    ".dng", ".cr2", ".cr3", ".nef", ".arw", ".orf", ".rw2", ".raf", ".pef", ".srw", ".raw",
+}
+
+SCREENSHOT_DIMS = {
+    (1170, 2532), (1290, 2796), (1179, 2556), (1125, 2436), (1284, 2778),
+    (1242, 2688), (828, 1792), (750, 1334), (1080, 2400), (1080, 2340),
+    (1080, 1920), (1440, 3200), (1440, 3120), (1440, 2960), (1206, 2622),
+    (1320, 2868), (1920, 1080), (2560, 1600), (2560, 1440), (2880, 1800),
+    (3024, 1964), (3456, 2234), (3840, 2160), (2532, 1170), (2796, 1290),
+    (1366, 768), (1440, 900), (1512, 982), (1728, 1117),
 }
 
 NATIVE_IMG_EXTS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".avif", ".jfif", ".jpe"}
@@ -790,8 +803,8 @@ def _rgb16_to_fingerprint(rgb_bytes: bytes, width: int = 0, height: int = 0):
     }
 
 
-def _parse_bmp_to_rgb16(bmp_bytes: bytes):
-    """sips'ten dönen 16x16 BMP'yi 768 baytlık RGB24 tamponuna dönüştürür."""
+def _parse_bmp_to_rgb(bmp_bytes: bytes, expected_size: int = 16):
+    """sips'ten dönen NxN BMP'yi (N*N*3) baytlık RGB24 tamponuna dönüştürür."""
     if len(bmp_bytes) < 54 or bmp_bytes[:2] != b"BM":
         return None
     pixel_off = struct.unpack_from("<I", bmp_bytes, 10)[0]
@@ -800,18 +813,18 @@ def _parse_bmp_to_rgb16(bmp_bytes: bytes):
     bpp = struct.unpack_from("<H", bmp_bytes, 28)[0]
     top_down = h < 0
     h = abs(h)
-    if w != 16 or h != 16 or bpp not in (24, 32):
+    if w != expected_size or h != expected_size or bpp not in (24, 32):
         return None
     bytes_per_px = bpp // 8
     row_stride = ((w * bytes_per_px + 3) // 4) * 4
     if pixel_off + row_stride * h > len(bmp_bytes):
         return None
-    out = bytearray(16 * 16 * 3)
+    out = bytearray(expected_size * expected_size * 3)
     oi = 0
-    for y in range(16):
-        src_y = y if top_down else (15 - y)
+    for y in range(expected_size):
+        src_y = y if top_down else (expected_size - 1 - y)
         row_start = pixel_off + src_y * row_stride
-        for x in range(16):
+        for x in range(expected_size):
             p = row_start + x * bytes_per_px
             b, g, r = bmp_bytes[p], bmp_bytes[p + 1], bmp_bytes[p + 2]
             out[oi] = r
@@ -821,40 +834,110 @@ def _parse_bmp_to_rgb16(bmp_bytes: bytes):
     return bytes(out)
 
 
+def _rgb160_to_fingerprint_and_quality(rgb160: bytes, width: int = 0, height: int = 0):
+    """
+    160x160x3 RGB tamponundan TEK GEÇİŞTE hem 16x16 algısal parmak izini (128-bit dHash + renk)
+    hem de yüksek doğruluklu 160x160 Laplacian netlik ve parlaklık kalite metriklerini hesaplar.
+    """
+    SZ = 160
+    if len(rgb160) < SZ * SZ * 3:
+        return None
+
+    # 160x160 gri tonlama dizisi
+    gray = [0.0] * (SZ * SZ)
+    sum_l = 0.0
+    sum_l2 = 0.0
+    for i in range(SZ * SZ):
+        p = i * 3
+        lv = 0.299 * rgb160[p] + 0.587 * rgb160[p + 1] + 0.114 * rgb160[p + 2]
+        gray[i] = lv
+        sum_l += lv
+        sum_l2 += lv * lv
+
+    # 10x10 blok ortalaması (her blokta 4 örnek nokta -> çok hızlı ve pürüzsüz) ile 16x16 RGB üret
+    rgb16 = bytearray(16 * 16 * 3)
+    oi = 0
+    offsets = (2, 7)
+    for by in range(16):
+        y0 = by * 10
+        for bx in range(16):
+            x0 = bx * 10
+            sr = sg = sb = 0
+            for dy in offsets:
+                row_off = (y0 + dy) * SZ * 3
+                for dx in offsets:
+                    p = row_off + (x0 + dx) * 3
+                    sr += rgb160[p]
+                    sg += rgb160[p + 1]
+                    sb += rgb160[p + 2]
+            rgb16[oi] = sr >> 2
+            rgb16[oi + 1] = sg >> 2
+            rgb16[oi + 2] = sb >> 2
+            oi += 3
+
+    fp = _rgb16_to_fingerprint(bytes(rgb16), width, height)
+    if not fp:
+        return None
+
+    n_px = SZ * SZ
+    mean_l = sum_l / n_px
+    var_l = max(0.0, (sum_l2 / n_px) - (mean_l * mean_l))
+    std_l = math.sqrt(var_l)
+
+    # 2D Laplacian netlik skoru (160x160'ta gerçek odak dışı bulanıklığı net ayırır!)
+    lap_sum = 0.0
+    lap_sum2 = 0.0
+    n_lap = (SZ - 2) * (SZ - 2)
+    for y in range(1, SZ - 1):
+        r0 = (y - 1) * SZ
+        r1 = y * SZ
+        r2 = (y + 1) * SZ
+        for x in range(1, SZ - 1):
+            v = (-4.0 * gray[r1 + x]) + gray[r0 + x] + gray[r2 + x] + gray[r1 + x - 1] + gray[r1 + x + 1]
+            lap_sum += v
+            lap_sum2 += v * v
+    lap_mean = lap_sum / n_lap
+    sharpness = max(0.0, (lap_sum2 / n_lap) - (lap_mean * lap_mean))
+
+    fp["sharp"] = round(sharpness, 1)
+    fp["luma"] = round(mean_l, 1)
+    fp["luma_std"] = round(std_l, 1)
+    return fp
+
+
 def compute_image_fingerprint(file_path: Path, known_w: int = 0, known_h: int = 0, tmp_dir: Path = None):
     """
-    Bir fotoğrafın algısal parmak izini çıkarır.
+    Bir fotoğrafın algısal parmak izini + 160x160 netlik/parlaklık kalite metriklerini çıkarır.
     Öncelik sırası: Pillow (en hızlı) -> macOS sips -> ffmpeg.
     """
     if not file_path.exists():
         return None
     w, h = known_w, known_h
 
-    # 1) Pillow varsa (<2ms, bellek içi, sıfır subprocess)
+    # 1) Pillow varsa (<3ms, bellek içi, sıfır subprocess)
     if HAS_PIL:
         try:
             with _PILImage.open(file_path) as im:
                 im = _PILImageOps.exif_transpose(im)
                 w, h = im.size
-                small = im.convert("RGB").resize((16, 16), _PILImage.Resampling.BILINEAR)
-                rgb = small.tobytes()
-                return _rgb16_to_fingerprint(rgb, w, h)
+                small = im.convert("RGB").resize((160, 160), _PILImage.Resampling.BILINEAR)
+                return _rgb160_to_fingerprint_and_quality(small.tobytes(), w, h)
         except Exception:
             pass
 
     # 2) macOS yerleşik sips (HEIC/RAW/JPG/PNG/TIFF/WEBP hepsini açar)
     if IS_MAC and shutil.which("sips"):
         tdir = tmp_dir or Path(tempfile.gettempdir())
-        tmp_bmp = tdir / f"fp_{hashlib.md5(str(file_path).encode('utf-8', errors='ignore')).hexdigest()}.bmp"
+        tmp_bmp = tdir / f"fp160_{hashlib.md5(str(file_path).encode('utf-8', errors='ignore')).hexdigest()}.bmp"
         try:
-            rc, out, _ = run_cmd_org(
-                ["sips", "-z", "16", "16", "-s", "format", "bmp", str(file_path), "--out", str(tmp_bmp)],
+            rc, _, _ = run_cmd_org(
+                ["sips", "-z", "160", "160", "-s", "format", "bmp", str(file_path), "--out", str(tmp_bmp)],
                 timeout=12,
             )
             if rc == 0 and tmp_bmp.exists():
-                rgb = _parse_bmp_to_rgb16(tmp_bmp.read_bytes())
-                if rgb:
-                    return _rgb16_to_fingerprint(rgb, w, h)
+                rgb160 = _parse_bmp_to_rgb(tmp_bmp.read_bytes(), 160)
+                if rgb160:
+                    return _rgb160_to_fingerprint_and_quality(rgb160, w, h)
         finally:
             try:
                 if tmp_bmp.exists():
@@ -862,20 +945,241 @@ def compute_image_fingerprint(file_path: Path, known_w: int = 0, known_h: int = 
             except OSError:
                 pass
 
-    # 3) ffmpeg fallback (stdout raw rgb24)
+    # 3) ffmpeg fallback (stdout raw rgb24 160x160)
     if shutil.which("ffmpeg"):
         rc, out, _ = run_cmd_org(
             [
                 "ffmpeg", "-v", "error", "-i", str(file_path),
+                "-frames:v", "1", "-vf", "scale=160:160", "-pix_fmt", "rgb24",
+                "-f", "rawvideo", "-",
+            ],
+            timeout=15,
+        )
+        if rc == 0 and len(out) >= 160 * 160 * 3:
+            return _rgb160_to_fingerprint_and_quality(out[:160 * 160 * 3], w, h)
+
+    return None
+
+
+def classify_image_quality(item: dict, meta: dict, fp: dict):
+    """
+    Fotoğrafın bulanık/karanlık/cep içi kazara çekim veya ekran görüntüsü olup olmadığını sınıflandırır.
+    Döndürür: {"is_screenshot": bool, "quality_flag": str|None, "quality_reason": str}
+    """
+    name_low = item.get("name", "").lower()
+    ext = (item.get("ext") or "").lower()
+    w = (fp.get("w") if fp else 0) or meta.get("width", 0) or 0
+    h = (fp.get("h_px") if fp else 0) or meta.get("height", 0) or 0
+    has_camera_exif = meta.get("date_source") == "exif"
+
+    # 1) Ekran görüntüsü tespiti
+    is_screenshot = False
+    if re.search(r"screenshot|screen[\s_\-]?shot|ekran[\s_\-]?resmi|ekran[\s_\-]?goruntu|ekran[\s_\-]?görüntü|^scr_|snipping", name_low):
+        is_screenshot = True
+    elif ext == ".png" and not has_camera_exif and ((w, h) in SCREENSHOT_DIMS or (h, w) in SCREENSHOT_DIMS):
+        is_screenshot = True
+
+    quality_flag = None
+    quality_reason = ""
+    if fp and not is_screenshot:
+        sharp = fp.get("sharp", 999.0)
+        luma = fp.get("luma", 128.0)
+        luma_std = fp.get("luma_std", 50.0)
+
+        if luma < 15.0 and luma_std < 13.0:
+            quality_flag = "too_dark"
+            quality_reason = f"Çok karanlık / cep içi kazara çekim (parlaklık: {luma:.0f}/255)"
+        elif luma > 246.0 and luma_std < 10.0:
+            quality_flag = "overexposed"
+            quality_reason = f"Aşırı parlak / boş beyaz kare (parlaklık: {luma:.0f}/255)"
+        elif luma_std < 5.5:
+            quality_flag = "flat_blank"
+            quality_reason = "Tek renk / detaysız hatalı kare"
+        elif sharp < 9.0:
+            quality_flag = "blurry"
+            quality_reason = f"Aşırı bulanık / odak dışı çekim (netlik skoru: {sharp:.1f})"
+
+    return {
+        "is_screenshot": is_screenshot,
+        "quality_flag": quality_flag,
+        "quality_reason": quality_reason,
+    }
+
+
+# =============================================================================
+# BENZER VİDEO PARMAK İZİ (3 KARE dHash + SÜRE + ÇÖZÜNÜRLÜK)
+# =============================================================================
+
+def probe_video_info(file_path: Path):
+    """ffprobe ile videonun süre, çözünürlük ve bitrate bilgisini okur."""
+    if not shutil.which("ffprobe"):
+        return None
+    rc, out, _ = run_cmd_org(
+        [
+            "ffprobe", "-v", "error", "-print_format", "json",
+            "-show_format", "-show_streams", str(file_path),
+        ],
+        timeout=12,
+    )
+    if rc != 0 or not out:
+        return None
+    try:
+        data = json.loads(out.decode("utf-8", errors="ignore"))
+        fmt = data.get("format", {})
+        dur = float(fmt.get("duration") or 0.0)
+        br = int(fmt.get("bit_rate") or 0)
+        w = h = 0
+        for st in data.get("streams", []):
+            if st.get("codec_type") == "video":
+                w = int(st.get("width") or 0)
+                h = int(st.get("height") or 0)
+                if not dur and st.get("duration"):
+                    dur = float(st.get("duration") or 0.0)
+                break
+        return {"duration": round(dur, 2), "w": w, "h": h, "bitrate": br}
+    except Exception:
+        return None
+
+
+def compute_video_fingerprint(file_path: Path):
+    """
+    Bir videonun %15, %50 ve %85 noktalarından 16x16 RGB kare çıkarıp
+    3 adet 128-bit dHash + renk imzası ile süre/çözünürlük bilgisini döndürür.
+    """
+    if not file_path.exists() or not shutil.which("ffmpeg"):
+        return None
+    info = probe_video_info(file_path)
+    if not info or info["duration"] <= 0.05:
+        return None
+
+    dur = info["duration"]
+    if dur < 1.5:
+        stamps = [max(0.0, dur * 0.25)]
+    else:
+        stamps = [dur * 0.15, dur * 0.50, dur * 0.85]
+
+    frames = []
+    for ts in stamps:
+        rc, out, _ = run_cmd_org(
+            [
+                "ffmpeg", "-v", "error", "-ss", f"{ts:.2f}", "-i", str(file_path),
                 "-frames:v", "1", "-vf", "scale=16:16", "-pix_fmt", "rgb24",
                 "-f", "rawvideo", "-",
             ],
             timeout=15,
         )
         if rc == 0 and len(out) >= 768:
-            return _rgb16_to_fingerprint(out[:768], w, h)
+            fp = _rgb16_to_fingerprint(out[:768], info["w"], info["h"])
+            if fp:
+                frames.append(fp)
 
-    return None
+    if not frames:
+        return None
+
+    return {
+        "duration": dur,
+        "w": info["w"],
+        "h": info["h"],
+        "bitrate": info["bitrate"],
+        "frames": frames,
+    }
+
+
+def _video_fingerprint_distance(v1: dict, v2: dict):
+    """İki video parmak izini karşılaştırır; benzerse (avg_hamming, avg_color, dur_diff) döndürür."""
+    d1, d2 = v1["duration"], v2["duration"]
+    dur_diff = abs(d1 - d2)
+    max_dur_tol = max(2.0, 0.05 * max(d1, d2))
+    if dur_diff > max_dur_tol:
+        return 999, 999.0, dur_diff
+
+    f1, f2 = v1["frames"], v2["frames"]
+    k = min(len(f1), len(f2))
+    if k == 0:
+        return 999, 999.0, dur_diff
+
+    tot_h = 0
+    tot_c = 0.0
+    for i in range(k):
+        dh, cd, _ = _fingerprint_distance(f1[i], f2[i])
+        tot_h += dh
+        tot_c += cd
+    return tot_h / k, tot_c / k, dur_diff
+
+
+# =============================================================================
+# LIVE PHOTO (HEIC/JPG + MOV) & RAW + JPG ÇİFT TESPİTİ
+# =============================================================================
+
+def detect_media_pairs(items: list, vfp_by_id: dict):
+    """
+    Aynı klasörde aynı dosya gövdesine sahip Live Photo (.heic/.jpg + kısa .mov)
+    ve RAW + JPG (.arw/.cr2/.dng/.nef + .jpg) çiftlerini tespit eder.
+    """
+    by_dir_stem = defaultdict(list)
+    for it in items:
+        if it["kind"] not in ("image", "video"):
+            continue
+        p = Path(it["path"])
+        key = (str(p.parent), p.stem.lower())
+        by_dir_stem[key].append(it)
+
+    live_pairs = []  # [{"photo_id", "video_id", "stem"}]
+    raw_pairs = []   # [{"raw_id", "jpg_id", "stem"}]
+    pair_link = {}   # fid -> partner_fid
+    raw_pair_ids = set()
+
+    for (_, stem), grp in by_dir_stem.items():
+        if len(grp) < 2:
+            continue
+        imgs = [x for x in grp if x["kind"] == "image"]
+        vids = [x for x in grp if x["kind"] == "video"]
+
+        # 1) RAW + JPG çifti
+        raws = [x for x in imgs if (x.get("ext") or "").lower() in RAW_CAMERA_EXTS]
+        jpgs = [x for x in imgs if (x.get("ext") or "").lower() in (".jpg", ".jpeg")]
+        if raws and jpgs:
+            r_it, j_it = raws[0], jpgs[0]
+            raw_pairs.append({
+                "raw_id": r_it["id"],
+                "raw_name": r_it["name"],
+                "jpg_id": j_it["id"],
+                "jpg_name": j_it["name"],
+                "stem": stem,
+            })
+            pair_link[r_it["id"]] = j_it["id"]
+            pair_link[j_it["id"]] = r_it["id"]
+            raw_pair_ids.add((r_it["id"], j_it["id"]))
+            raw_pair_ids.add((j_it["id"], r_it["id"]))
+
+        # 2) Live Photo (HEIC/JPG + kısa MOV/MP4 <= 6 sn veya < 15 MB)
+        if imgs and vids:
+            ph = [x for x in imgs if (x.get("ext") or "").lower() in (".heic", ".heif", ".jpg", ".jpeg")]
+            vd = [x for x in vids if (x.get("ext") or "").lower() in (".mov", ".mp4")]
+            if ph and vd:
+                v_it = vd[0]
+                vinfo = vfp_by_id.get(v_it["id"])
+                dur = vinfo["duration"] if vinfo else 0.0
+                is_short = (0 < dur <= 6.5) or (dur == 0 and v_it.get("size", 0) <= 15 * 1024 * 1024)
+                if is_short:
+                    p_it = ph[0]
+                    live_pairs.append({
+                        "photo_id": p_it["id"],
+                        "photo_name": p_it["name"],
+                        "video_id": v_it["id"],
+                        "video_name": v_it["name"],
+                        "stem": stem,
+                    })
+                    pair_link[v_it["id"]] = p_it["id"]
+                    if p_it["id"] not in pair_link:
+                        pair_link[p_it["id"]] = v_it["id"]
+
+    return {
+        "live_pairs": live_pairs,
+        "raw_pairs": raw_pairs,
+        "pair_link": pair_link,
+        "raw_pair_ids": raw_pair_ids,
+    }
 
 
 def _fingerprint_distance(fp1: dict, fp2: dict):
@@ -927,22 +1231,41 @@ def score_keeper_quality(item: dict, meta: dict, fp: dict = None) -> tuple:
     ext = (item.get("ext") or "").lower()
     fmt_rank = 3 if ext in CONVERT_IMG_EXTS else (2 if ext in (".png", ".jpg", ".jpeg") else 1)
 
+    # Seri çekim (burst) fotoğraflarında en net (yüksek Laplacian) kareyi öne al!
+    sharp_bucket = round((fp.get("sharp", 0.0) if fp else 0.0), 1)
     size = item.get("size", 0)
     clean_name = -_filename_copy_penalty(item.get("name", ""))
     short_path = -len(item.get("path", ""))
+
+    # Çözünürlüğü 0.2MP basamaklarla yuvarla ki aynı kameranın seri çekimlerinde netlik skoru belirleyici olsun
+    mp_bucket = pixels // 200000
 
     return (
         not_corrupt,
         not_trash,
         not_hidden,
-        pixels,
+        mp_bucket,
         has_exif,
         has_gps,
         fmt_rank,
+        sharp_bucket,
+        pixels,
         size,
         clean_name,
         short_path,
     )
+
+
+def score_video_keeper_quality(item: dict, vfp: dict = None) -> tuple:
+    """Benzer video grubunda en yüksek kaliteli orijinal videoyu seçer."""
+    issues = item.get("issues", [])
+    not_corrupt = 0 if item.get("is_corrupt") else 1
+    not_trash = 0 if "trash_or_recovered" in issues else 1
+    pixels = (vfp.get("w", 0) * vfp.get("h", 0)) if vfp else 0
+    bitrate = vfp.get("bitrate", 0) if vfp else 0
+    size = item.get("size", 0)
+    clean_name = -_filename_copy_penalty(item.get("name", ""))
+    return (not_corrupt, not_trash, pixels, bitrate, size, clean_name)
 
 
 # =============================================================================
@@ -1472,7 +1795,8 @@ class SmartAnalyzer:
 
     def __init__(self, cache_dir: Path):
         self.cache_dir = cache_dir
-        self.fp_cache_file = cache_dir / "phash_cache_v1.json"
+        self.fp_cache_file = cache_dir / "phash_cache_v3.json"
+        self.vfp_cache_file = cache_dir / "vhash_cache_v1.json"
         self.lock = threading.Lock()
         self.running = False
         self.cancel_requested = False
@@ -1483,25 +1807,26 @@ class SmartAnalyzer:
         self.sensitivity = "balanced"
         self.plan = None
         self.error = ""
-        self._fp_cache = self._load_fp_cache()
+        self._fp_cache = self._load_json_cache(self.fp_cache_file)
+        self._vfp_cache = self._load_json_cache(self.vfp_cache_file)
 
-    def _load_fp_cache(self):
+    def _load_json_cache(self, path: Path):
         try:
-            if self.fp_cache_file.exists():
-                return json.loads(self.fp_cache_file.read_text(encoding="utf-8"))
+            if path.exists():
+                return json.loads(path.read_text(encoding="utf-8"))
         except Exception:
             pass
         return {}
 
-    def _save_fp_cache(self):
+    def _save_json_cache(self, path: Path, cache: dict, limit: int = 30000):
         try:
-            # Aşırı büyümesini engelle (son 30.000 fotoğraf)
-            if len(self._fp_cache) > 30000:
-                keys = list(self._fp_cache.keys())[-25000:]
-                self._fp_cache = {k: self._fp_cache[k] for k in keys}
-            self.fp_cache_file.write_text(json.dumps(self._fp_cache), encoding="utf-8")
+            if len(cache) > limit:
+                keys = list(cache.keys())[-(limit - 5000):]
+                cache = {k: cache[k] for k in keys}
+            path.write_text(json.dumps(cache), encoding="utf-8")
         except Exception:
             pass
+        return cache
 
     def start(self, items: list, empty_dirs: list = None, scanned_roots: list = None, sensitivity: str = "balanced", isolate_corrupt: bool = True):
         if sensitivity not in SIMILARITY_PROFILES:
@@ -1744,16 +2069,77 @@ class SmartAnalyzer:
                             self.current_file = it["name"]
 
             if cache_dirty:
-                self._save_fp_cache()
+                self._fp_cache = self._save_json_cache(self.fp_cache_file, self._fp_cache)
 
-            # Görsel benzerlik kümelemesi (çapa/kalite sıralı — zincirleme kaymayı önler!)
+            # 3b) BENZER VİDEO PARMAK İZLERİ (ffprobe + 3 kare dHash)
+            remaining_videos = [
+                it for it in valid_items
+                if it["kind"] == "video" and it["id"] not in exact_delete_map
+            ]
+            vfp_by_id = {}
+            vcache_dirty = False
+            if remaining_videos and shutil.which("ffmpeg") and shutil.which("ffprobe"):
+                with self.lock:
+                    self.stage = f"3/5 • {len(remaining_videos)} video benzerlik & süre analizi yapılıyor..."
+                    self.total = max(1, len(remaining_videos))
+                    self.done = 0
+
+                def _vfp_task(it):
+                    fid = it["id"]
+                    ckey = f"{it['path']}|{it['size']}|{it['mtime']}"
+                    cached = self._vfp_cache.get(ckey)
+                    if cached:
+                        return fid, cached, False
+                    vfp = compute_video_fingerprint(Path(it["path"]))
+                    return fid, vfp, True
+
+                with ThreadPoolExecutor(max_workers=3) as vpool:
+                    vfuts = {vpool.submit(_vfp_task, it): it for it in remaining_videos}
+                    vcomp = 0
+                    for fut in as_completed(vfuts):
+                        if self.cancel_requested:
+                            return
+                        vit = vfuts[fut]
+                        try:
+                            fid, vfp, is_new = fut.result()
+                            if vfp:
+                                vfp_by_id[fid] = vfp
+                                if is_new:
+                                    ckey = f"{vit['path']}|{vit['size']}|{vit['mtime']}"
+                                    self._vfp_cache[ckey] = vfp
+                                    vcache_dirty = True
+                        except Exception:
+                            pass
+                        vcomp += 1
+                        with self.lock:
+                            self.done = vcomp
+                            self.current_file = vit["name"]
+
+                if vcache_dirty:
+                    self._vfp_cache = self._save_json_cache(self.vfp_cache_file, self._vfp_cache, limit=15000)
+
+            # Live Photo ve RAW+JPG çiftlerini tespit et
+            pairs_info = detect_media_pairs(valid_items, vfp_by_id)
+            raw_pair_ids = pairs_info["raw_pair_ids"]
+            # Live Photo videosunun çekim tarihi/GPS'i eksikse eşleştiği fotoğraftan miras al
+            for lp in pairs_info["live_pairs"]:
+                pm = meta_by_id.get(lp["photo_id"], {})
+                vm = meta_by_id.get(lp["video_id"], {})
+                if pm.get("timestamp") and vm.get("date_source") not in ("exif", "video_meta"):
+                    vm["timestamp"] = pm["timestamp"]
+                    vm["date_source"] = pm.get("date_source", "exif")
+                if pm.get("gps") and not vm.get("gps"):
+                    vm["gps"] = pm["gps"]
+
+            # Görsel benzerlik kümelemesi (çapa/kalite/netlik sıralı — RAW+JPG çiftlerini kopya sanmaz!)
             with self.lock:
-                self.stage = "3/4 • Benzer resimler karşılaştırılıyor ve en kaliteli orijinaller seçiliyor..."
+                self.stage = "4/5 • Benzer resimler, benzer videolar ve bulanık/hatalı çekimler ayrıştırılıyor..."
 
             prof = SIMILARITY_PROFILES[sensitivity]
             max_ham = prof["max_hamming"]
             max_col = prof["max_color"]
             max_ar = prof["max_aspect"]
+            max_vham = prof["vid_hamming"]
 
             img_with_fp = [it for it in remaining_images if it["id"] in fp_by_id]
             img_with_fp.sort(
@@ -1761,13 +2147,59 @@ class SmartAnalyzer:
                 reverse=True,
             )
 
-            # Büyük koleksiyonlarda 8-bantlı 1-bit komşuluk indeksiyle hızlandır (N <= 2500 doğrudan kesin kontrol)
             fp_list = [fp_by_id[it["id"]] for it in img_with_fp]
             n_img = len(img_with_fp)
             assigned = [False] * n_img
 
             similar_groups = []
             similar_delete_map = {}
+
+            def _record_sim_group(i_anchor, members):
+                assigned[i_anchor] = True
+                gid = f"sim_{len(similar_groups) + 1:03d}"
+                keeper = img_with_fp[i_anchor]
+                # Seri çekim (burst) tespiti: tüm üyeler 15 saniye içinde çekilmişse
+                ts_vals = [meta_by_id.get(img_with_fp[idx_m]["id"], {}).get("timestamp", 0) for idx_m, _ in members]
+                valid_ts = [t for t in ts_vals if t > 0]
+                is_burst = len(valid_ts) >= 2 and (max(valid_ts) - min(valid_ts)) <= 15
+                grp_members = []
+                for idx_m, sim_pct in members:
+                    assigned[idx_m] = True
+                    mit = img_with_fp[idx_m]
+                    mfp = fp_list[idx_m]
+                    is_k = idx_m == i_anchor
+                    if not is_k:
+                        reason_prefix = "Seri çekim (burst) — en net kare korundu" if is_burst else f"%{sim_pct} görsel benzer — daha kaliteli orijinal"
+                        similar_delete_map[mit["id"]] = {
+                            "group_id": gid,
+                            "category": "similar_image",
+                            "keeper_id": keeper["id"],
+                            "keeper_name": keeper["name"],
+                            "keeper_path": keeper["path"],
+                            "similarity": sim_pct,
+                            "reason": f"{reason_prefix}: {keeper['name']}",
+                        }
+                    grp_members.append({
+                        "id": mit["id"],
+                        "name": mit["name"],
+                        "rel_path": mit["rel_path"],
+                        "path": mit["path"],
+                        "kind": mit["kind"],
+                        "ext": mit["ext"],
+                        "size": mit["size"],
+                        "width": mfp.get("w") or meta_by_id.get(mit["id"], {}).get("width", 0),
+                        "height": mfp.get("h_px") or meta_by_id.get(mit["id"], {}).get("height", 0),
+                        "sharpness": mfp.get("sharp", 0),
+                        "is_keeper": is_k,
+                        "similarity": sim_pct,
+                    })
+                similar_groups.append({
+                    "group_id": gid,
+                    "type": "similar",
+                    "is_burst": is_burst,
+                    "keeper_id": keeper["id"],
+                    "members": grp_members,
+                })
 
             if n_img <= 2500:
                 for i in range(n_img):
@@ -1776,55 +2208,20 @@ class SmartAnalyzer:
                     if assigned[i]:
                         continue
                     fp_i = fp_list[i]
+                    id_i = img_with_fp[i]["id"]
                     members = [(i, 100)]
                     for j in range(i + 1, n_img):
                         if assigned[j]:
+                            continue
+                        if (id_i, img_with_fp[j]["id"]) in raw_pair_ids:
                             continue
                         dh, cd, ard = _fingerprint_distance(fp_i, fp_list[j])
                         if dh <= max_ham and cd <= max_col and ard <= max_ar:
                             sim_pct = max(50, min(99, round((1.0 - dh / 128.0) * 100)))
                             members.append((j, sim_pct))
                     if len(members) >= 2:
-                        assigned[i] = True
-                        gid = f"sim_{len(similar_groups) + 1:03d}"
-                        keeper = img_with_fp[i]
-                        grp_members = []
-                        for idx_m, sim_pct in members:
-                            assigned[idx_m] = True
-                            mit = img_with_fp[idx_m]
-                            mfp = fp_list[idx_m]
-                            is_k = idx_m == i
-                            if not is_k:
-                                similar_delete_map[mit["id"]] = {
-                                    "group_id": gid,
-                                    "category": "similar_image",
-                                    "keeper_id": keeper["id"],
-                                    "keeper_name": keeper["name"],
-                                    "keeper_path": keeper["path"],
-                                    "similarity": sim_pct,
-                                    "reason": f"%{sim_pct} görsel benzer — daha kaliteli orijinal: {keeper['name']}",
-                                }
-                            grp_members.append({
-                                "id": mit["id"],
-                                "name": mit["name"],
-                                "rel_path": mit["rel_path"],
-                                "path": mit["path"],
-                                "kind": mit["kind"],
-                                "ext": mit["ext"],
-                                "size": mit["size"],
-                                "width": mfp.get("w") or meta_by_id.get(mit["id"], {}).get("width", 0),
-                                "height": mfp.get("h_px") or meta_by_id.get(mit["id"], {}).get("height", 0),
-                                "is_keeper": is_k,
-                                "similarity": sim_pct,
-                            })
-                        similar_groups.append({
-                            "group_id": gid,
-                            "type": "similar",
-                            "keeper_id": keeper["id"],
-                            "members": grp_members,
-                        })
+                        _record_sim_group(i, members)
             else:
-                # 2500+ fotoğrafta 8-baytlı hızlı indeks (h_hash'in 8 baytından en az biri <= 1 bit uzak)
                 buckets = [defaultdict(list) for _ in range(8)]
                 for idx_f, fp in enumerate(fp_list):
                     hv = fp["h"]
@@ -1838,6 +2235,7 @@ class SmartAnalyzer:
                     if assigned[i]:
                         continue
                     fp_i = fp_list[i]
+                    id_i = img_with_fp[i]["id"]
                     hv = fp_i["h"]
                     cands = set()
                     for b in range(8):
@@ -1849,58 +2247,120 @@ class SmartAnalyzer:
                     for j in sorted(cands):
                         if j <= i or assigned[j]:
                             continue
+                        if (id_i, img_with_fp[j]["id"]) in raw_pair_ids:
+                            continue
                         dh, cd, ard = _fingerprint_distance(fp_i, fp_list[j])
                         if dh <= max_ham and cd <= max_col and ard <= max_ar:
                             sim_pct = max(50, min(99, round((1.0 - dh / 128.0) * 100)))
                             members.append((j, sim_pct))
                     if len(members) >= 2:
-                        assigned[i] = True
-                        gid = f"sim_{len(similar_groups) + 1:03d}"
-                        keeper = img_with_fp[i]
-                        grp_members = []
-                        for idx_m, sim_pct in members:
-                            assigned[idx_m] = True
-                            mit = img_with_fp[idx_m]
-                            mfp = fp_list[idx_m]
-                            is_k = idx_m == i
-                            if not is_k:
-                                similar_delete_map[mit["id"]] = {
-                                    "group_id": gid,
-                                    "category": "similar_image",
-                                    "keeper_id": keeper["id"],
-                                    "keeper_name": keeper["name"],
-                                    "keeper_path": keeper["path"],
-                                    "similarity": sim_pct,
-                                    "reason": f"%{sim_pct} görsel benzer — daha kaliteli orijinal: {keeper['name']}",
-                                }
-                            grp_members.append({
-                                "id": mit["id"],
-                                "name": mit["name"],
-                                "rel_path": mit["rel_path"],
-                                "path": mit["path"],
-                                "kind": mit["kind"],
-                                "ext": mit["ext"],
-                                "size": mit["size"],
-                                "width": mfp.get("w") or meta_by_id.get(mit["id"], {}).get("width", 0),
-                                "height": mfp.get("h_px") or meta_by_id.get(mit["id"], {}).get("height", 0),
-                                "is_keeper": is_k,
-                                "similarity": sim_pct,
-                            })
-                        similar_groups.append({
-                            "group_id": gid,
-                            "type": "similar",
-                            "keeper_id": keeper["id"],
-                            "members": grp_members,
-                        })
+                        _record_sim_group(i, members)
 
-            # 4) YIL / AY VE TATİL / ETKİNLİK ARŞİV PLANI
+            # BENZER VİDEO KÜMELEME
+            vid_with_fp = [it for it in remaining_videos if it["id"] in vfp_by_id]
+            vid_with_fp.sort(key=lambda it: score_video_keeper_quality(it, vfp_by_id.get(it["id"])), reverse=True)
+            v_assigned = [False] * len(vid_with_fp)
+            similar_video_groups = []
+            similar_video_delete_map = {}
+
+            for i in range(len(vid_with_fp)):
+                if v_assigned[i]:
+                    continue
+                vi = vfp_by_id[vid_with_fp[i]["id"]]
+                v_members = [(i, 100)]
+                for j in range(i + 1, len(vid_with_fp)):
+                    if v_assigned[j]:
+                        continue
+                    vj = vfp_by_id[vid_with_fp[j]["id"]]
+                    avg_h, avg_c, _ = _video_fingerprint_distance(vi, vj)
+                    if avg_h <= max_vham and avg_c <= max_col:
+                        sim_pct = max(55, min(99, round((1.0 - avg_h / 128.0) * 100)))
+                        v_members.append((j, sim_pct))
+                if len(v_members) >= 2:
+                    v_assigned[i] = True
+                    gid = f"vsim_{len(similar_video_groups) + 1:03d}"
+                    keeper = vid_with_fp[i]
+                    gmem = []
+                    for idx_m, sim_pct in v_members:
+                        v_assigned[idx_m] = True
+                        mit = vid_with_fp[idx_m]
+                        mvfp = vfp_by_id[mit["id"]]
+                        is_k = idx_m == i
+                        if not is_k:
+                            similar_video_delete_map[mit["id"]] = {
+                                "group_id": gid,
+                                "category": "similar_video",
+                                "keeper_id": keeper["id"],
+                                "keeper_name": keeper["name"],
+                                "keeper_path": keeper["path"],
+                                "similarity": sim_pct,
+                                "reason": f"%{sim_pct} benzer video (süre: {mvfp['duration']}sn) — daha yüksek kaliteli asıl: {keeper['name']}",
+                            }
+                        gmem.append({
+                            "id": mit["id"],
+                            "name": mit["name"],
+                            "rel_path": mit["rel_path"],
+                            "path": mit["path"],
+                            "kind": "video",
+                            "ext": mit["ext"],
+                            "size": mit["size"],
+                            "width": mvfp.get("w", 0),
+                            "height": mvfp.get("h", 0),
+                            "duration": mvfp.get("duration", 0),
+                            "is_keeper": is_k,
+                            "similarity": sim_pct,
+                        })
+                    similar_video_groups.append({
+                        "group_id": gid,
+                        "type": "similar_video",
+                        "keeper_id": keeper["id"],
+                        "members": gmem,
+                    })
+
+            # BULANIK / KARANLIK / KAZARA ÇEKİM & EKRAN GÖRÜNTÜSÜ SINIFLANDIRMA
+            quality_issue_items = []
+            quality_delete_map = {}
+            screenshot_ids = []
+            for it in remaining_images:
+                fid = it["id"]
+                if fid in similar_delete_map:
+                    continue
+                qres = classify_image_quality(it, meta_by_id.get(fid, {}), fp_by_id.get(fid))
+                if qres["is_screenshot"]:
+                    screenshot_ids.append(fid)
+                elif qres["quality_flag"]:
+                    fp = fp_by_id.get(fid) or {}
+                    quality_issue_items.append({
+                        "id": fid,
+                        "name": it["name"],
+                        "rel_path": it["rel_path"],
+                        "path": it["path"],
+                        "size": it["size"],
+                        "flag": qres["quality_flag"],
+                        "reason": qres["quality_reason"],
+                        "sharpness": fp.get("sharp", 0),
+                        "luma": fp.get("luma", 0),
+                    })
+                    quality_delete_map[fid] = {
+                        "group_id": "quality",
+                        "category": "blurry_or_bad",
+                        "keeper_id": "",
+                        "keeper_name": "",
+                        "keeper_path": "",
+                        "similarity": 0,
+                        "reason": qres["quality_reason"],
+                    }
+
+            # 5) YIL / AY VE TATİL / ETKİNLİK ARŞİV PLANI
             with self.lock:
-                self.stage = "4/4 • Yıllar, aylar, tatiller ve etkinlikler otomatik kategorileniyor..."
+                self.stage = "5/5 • Yıllar, aylar, tatiller, etkinlikler ve medya çiftleri planlanıyor..."
                 self.done = self.total
 
             to_delete_map = {}
             to_delete_map.update(exact_delete_map)
             to_delete_map.update(similar_delete_map)
+            to_delete_map.update(similar_video_delete_map)
+            to_delete_map.update(quality_delete_map)
             for uid in unrecoverable_ids:
                 uit = items_by_id[uid]
                 issues = uit.get("issues", [])
@@ -1919,6 +2379,16 @@ class SmartAnalyzer:
 
             kept_items = [it for it in items if it["id"] not in to_delete_map]
             clusters, file_assignment = cluster_vacations_and_events(kept_items, meta_by_id, scanned_roots=scanned_roots)
+
+            # Live Photo ve RAW+JPG çiftlerinin kesinlikle AYNI klasörde kalmasını garantile
+            for lp in pairs_info["live_pairs"]:
+                pid, vid = lp["photo_id"], lp["video_id"]
+                if pid in file_assignment and vid in file_assignment:
+                    file_assignment[vid] = dict(file_assignment[pid])
+            for rp in pairs_info["raw_pairs"]:
+                rid, jid = rp["raw_id"], rp["jpg_id"]
+                if rid in file_assignment and jid in file_assignment:
+                    file_assignment[jid] = dict(file_assignment[rid])
 
             # Yıl / Ay ağacı özeti
             tree = defaultdict(lambda: defaultdict(lambda: {
@@ -2013,6 +2483,12 @@ class SmartAnalyzer:
                 "exact_group_count": len(exact_groups),
                 "similar_img_count": len(similar_delete_map),
                 "similar_group_count": len(similar_groups),
+                "similar_vid_count": len(similar_video_delete_map),
+                "similar_vid_group_count": len(similar_video_groups),
+                "blurry_bad_count": len(quality_delete_map),
+                "screenshot_count": len(screenshot_ids),
+                "live_pair_count": len(pairs_info["live_pairs"]),
+                "raw_pair_count": len(pairs_info["raw_pairs"]),
                 "corrupt_delete_count": len(unrecoverable_ids),
                 "dup_folder_count": len(duplicate_folders),
                 "empty_dir_count": len(empty_dir_list),
@@ -2030,6 +2506,12 @@ class SmartAnalyzer:
                 "clusters": clusters,
                 "exact_groups": exact_groups,
                 "similar_groups": similar_groups,
+                "similar_video_groups": similar_video_groups,
+                "quality_issues": quality_issue_items,
+                "screenshot_ids": screenshot_ids,
+                "live_pairs": pairs_info["live_pairs"],
+                "raw_pairs": pairs_info["raw_pairs"],
+                "pair_link": pairs_info["pair_link"],
                 "duplicate_folders": duplicate_folders,
                 "empty_dirs": empty_dir_list[:100],
                 "auto_fix_candidates": auto_fix_candidates,
@@ -2188,6 +2670,8 @@ class ArchiveExecutor:
         self.archived = 0
         self.moved_to_delete = 0
         self.auto_fixed = 0
+        self.verified_sha256 = 0
+        self.skipped_resumed = 0
         self.failed = 0
         self.current_file = ""
         self.dest_dir = ""
@@ -2196,6 +2680,28 @@ class ArchiveExecutor:
         self.messages = []
         self.can_undo = False
         self.last_undo_manifest = ""
+
+    @staticmethod
+    def inspect_checkpoint(dest_dir_str: str):
+        """Hedef klasörde yarım kalmış bir checkpoint olup olmadığını kontrol eder."""
+        if not dest_dir_str:
+            return {"exists": False}
+        cp_path = Path(dest_dir_str).expanduser() / ".ssd_fixer_checkpoint.json"
+        if not cp_path.exists():
+            return {"exists": False}
+        try:
+            data = json.loads(cp_path.read_text(encoding="utf-8"))
+            completed = data.get("completed", {})
+            return {
+                "exists": True,
+                "completed_count": len(completed),
+                "total": data.get("total", 0),
+                "mode": data.get("mode", "copy"),
+                "updated_at": data.get("updated_at", 0),
+                "path": str(cp_path),
+            }
+        except Exception:
+            return {"exists": False}
 
     def start(self, plan: dict, options: dict):
         with self.lock:
@@ -2221,6 +2727,8 @@ class ArchiveExecutor:
             self.archived = 0
             self.moved_to_delete = 0
             self.auto_fixed = 0
+            self.verified_sha256 = 0
+            self.skipped_resumed = 0
             self.failed = 0
             self.current_file = ""
             self.dest_dir = str(dest_root)
@@ -2246,6 +2754,8 @@ class ArchiveExecutor:
                 "archived": self.archived,
                 "moved_to_delete": self.moved_to_delete,
                 "auto_fixed": self.auto_fixed,
+                "verified_sha256": self.verified_sha256,
+                "skipped_resumed": self.skipped_resumed,
                 "failed": self.failed,
                 "current_file": self.current_file,
                 "dest_dir": self.dest_dir,
@@ -2303,6 +2813,12 @@ class ArchiveExecutor:
         fix_exif_dates = bool(options.get("fix_exif_dates", True))
         include_non_media = bool(options.get("include_non_media", True))
         group_events = bool(options.get("group_events", True))
+        verify_sha256 = bool(options.get("verify_sha256", True))
+        resume_checkpoint = bool(options.get("resume", True))
+        standardize_names = bool(options.get("standardize_names", False))
+        screenshot_mode = options.get("screenshot_mode", "separate")  # separate | archive | delete
+        raw_pair_mode = options.get("raw_pair_mode", "keep_both")     # keep_both | keep_jpg | keep_raw
+        isolate_blurry = bool(options.get("isolate_blurry", True))
         custom_cluster_names = options.get("custom_cluster_names") or {}
         keep_overrides = set(options.get("keep_overrides") or [])
         delete_overrides = set(options.get("delete_overrides") or [])
@@ -2317,14 +2833,73 @@ class ArchiveExecutor:
         dest_root.mkdir(parents=True, exist_ok=True)
         silinecekler_root.mkdir(parents=True, exist_ok=True)
 
+        # Checkpoint yükleme (kaldığı yerden devam)
+        cp_path = dest_root / ".ssd_fixer_checkpoint.json"
+        completed_cp = {}
+        if resume_checkpoint and cp_path.exists():
+            try:
+                cp_data = json.loads(cp_path.read_text(encoding="utf-8"))
+                completed_cp = dict(cp_data.get("completed", {}))
+            except Exception:
+                completed_cp = {}
+
+        def save_checkpoint():
+            try:
+                tmp_cp = dest_root / ".ssd_fixer_checkpoint.json.tmp"
+                tmp_cp.write_text(
+                    json.dumps({
+                        "total": len(items_by_id),
+                        "mode": mode,
+                        "updated_at": int(time.time()),
+                        "completed": completed_cp,
+                    }, ensure_ascii=False),
+                    encoding="utf-8",
+                )
+                os.replace(tmp_cp, cp_path)
+            except OSError:
+                pass
+
         items_by_id = plan["items_snapshot"]
         meta_by_id = plan["meta_by_id"]
         to_delete_map = dict(plan["to_delete_map"])
         file_assignment = dict(plan["file_assignment"])
+        screenshot_set = set(plan.get("screenshot_ids") or [])
+        raw_pairs = plan.get("raw_pairs") or []
+        raw_keep_ids = {rp["raw_id"] for rp in raw_pairs} if raw_pair_mode in ("keep_both", "keep_raw") else set()
+        pair_link = plan.get("pair_link") or {}
 
-        # Kullanıcının UI'da yaptığı koruma / silineceklere ekleme tercihlerini uygula
+        # Kullanıcının opsiyon tercihlerini to_delete_map'e yansıt
         if options.get("isolate_corrupt") is False:
             to_delete_map = {k: v for k, v in to_delete_map.items() if v.get("category") != "corrupt_or_empty"}
+        if not isolate_blurry:
+            to_delete_map = {k: v for k, v in to_delete_map.items() if v.get("category") != "blurry_or_bad"}
+        if screenshot_mode == "delete":
+            for sid in screenshot_set:
+                if sid not in to_delete_map and sid not in keep_overrides:
+                    to_delete_map[sid] = {
+                        "group_id": "screenshot",
+                        "category": "screenshot",
+                        "keeper_id": "",
+                        "keeper_name": "",
+                        "keeper_path": "",
+                        "similarity": 0,
+                        "reason": "Ekran görüntüsü (kullanıcı ayarı ile Silinecekler'e ayrıldı).",
+                    }
+        if raw_pair_mode in ("keep_jpg", "keep_raw"):
+            for rp in raw_pairs:
+                drop_id = rp["raw_id"] if raw_pair_mode == "keep_jpg" else rp["jpg_id"]
+                keep_name = rp["jpg_name"] if raw_pair_mode == "keep_jpg" else rp["raw_name"]
+                if drop_id not in to_delete_map and drop_id not in keep_overrides:
+                    to_delete_map[drop_id] = {
+                        "group_id": "rawpair",
+                        "category": "raw_pair_extra",
+                        "keeper_id": rp["jpg_id"] if raw_pair_mode == "keep_jpg" else rp["raw_id"],
+                        "keeper_name": keep_name,
+                        "keeper_path": "",
+                        "similarity": 100,
+                        "reason": f"RAW+JPG çiftinden ayıklanan kopya — korunan: {keep_name}",
+                    }
+
         for fid in keep_overrides:
             to_delete_map.pop(fid, None)
         for fid in delete_overrides:
@@ -2339,13 +2914,13 @@ class ArchiveExecutor:
                     "reason": "Kullanıcı tarafından Silinecekler olarak işaretlendi.",
                 }
 
-        # Kullanıcının sildiği bir öğe varsa ama koruma listesinde yer almıyorsa tarihine göre hedef ata
         clusters_by_id = {c["id"]: c for c in plan["clusters"]}
         delete_report_lines = [
             "======================================================================",
             "  SSD MEDYA KURTARICI — SILINECEKLER KLASORU RAPORU",
             f"  Olusturma Tarihi : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             f"  Islem Modu       : {'GUVENLI KOPYALA (Orijinaller Korundu)' if mode == 'copy' else 'TASI (Geri Al Destekli)'}",
+            f"  SHA-256 Dogrulama: {'AKTIF' if verify_sha256 else 'KAPALI'}",
             "======================================================================",
             "",
             "NOT: Bu klasordeki hicbir dosya otomatik kalici silinmemistir.",
@@ -2355,36 +2930,76 @@ class ArchiveExecutor:
         archive_summary_lines = [
             "======================================================================",
             "  AKILLI ARSIV & DUZENLEME OZETI",
-            f"  Tarih        : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
-            f"  Hedef Klasor : {dest_root}",
-            "  Yapi         : Yil / Ay / (Tatil veya Etkinlik) — Video ve Resimler AYNI klasorde",
+            f"  Tarih            : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+            f"  Hedef Klasor     : {dest_root}",
+            "  Yapi             : Yil / Ay / (Tatil veya Etkinlik) — Video ve Resimler AYNI klasorde",
+            f"  SHA-256 Dogrulama: {'AKTIF' if verify_sha256 else 'KAPALI'}",
             "======================================================================",
             "",
         ]
         undo_moves = []
         undo_created = []
         dest_root_res = str(dest_root.resolve())
+        std_pair_stems = {}  # çiftlerin (Live Photo / RAW+JPG) aynı standart adı alması için
+        processed_since_cp = 0
 
         def transfer_file(src: Path, dst: Path):
             if src.resolve() == dst.resolve():
                 return
-            if mode == "move":
-                try:
-                    shutil.move(str(src), str(dst))
-                except Exception:
+            if verify_sha256:
+                src_hash = _full_sha256(src)
+                if not src_hash:
+                    raise OSError("Kaynak dosya SHA-256 okunamadı")
+                ok_verify = False
+                for _attempt in range(2):
                     shutil.copyfile(src, dst)
+                    dst_hash = _full_sha256(dst)
+                    if dst_hash == src_hash:
+                        ok_verify = True
+                        break
+                    try:
+                        dst.unlink()
+                    except OSError:
+                        pass
+                if not ok_verify:
+                    raise OSError("SHA-256 doğrulaması başarısız (disk/kablo aktarım hatası!)")
+                with self.lock:
+                    self.verified_sha256 += 1
+                if mode == "move":
                     src.unlink()
-                undo_moves.append({"src": str(src), "dst": str(dst)})
+                    undo_moves.append({"src": str(src), "dst": str(dst)})
             else:
-                shutil.copyfile(src, dst)
+                if mode == "move":
+                    try:
+                        shutil.move(str(src), str(dst))
+                    except Exception:
+                        shutil.copyfile(src, dst)
+                        src.unlink()
+                    undo_moves.append({"src": str(src), "dst": str(dst)})
+                else:
+                    shutil.copyfile(src, dst)
 
         try:
             for fid, item in items_by_id.items():
                 if self.cancel_requested:
+                    save_checkpoint()
                     break
 
                 with self.lock:
                     self.current_file = item["name"]
+
+                # Checkpoint ile önceden tamamlanmış dosyayı atla (hedef hala duruyorsa!)
+                if fid in completed_cp:
+                    prev_dst = Path(completed_cp[fid].get("dst", ""))
+                    if prev_dst.exists():
+                        with self.lock:
+                            self.skipped_resumed += 1
+                            if completed_cp[fid].get("bucket") == "delete":
+                                self.moved_to_delete += 1
+                            else:
+                                self.archived += 1
+                            self.done += 1
+                        continue
 
                 if not include_non_media and item["kind"] not in ("image", "video"):
                     with self.lock:
@@ -2421,6 +3036,18 @@ class ArchiveExecutor:
                     elif cat == "similar_image":
                         sub = "Benzer_Resimler"
                         prefix = f"{dinfo['group_id']}__{dinfo.get('similarity', 0)}pct__"
+                    elif cat == "similar_video":
+                        sub = "Benzer_Videolar"
+                        prefix = f"{dinfo['group_id']}__{dinfo.get('similarity', 0)}pct__"
+                    elif cat == "blurry_or_bad":
+                        sub = "Bulanik_ve_Hatali_Cekimler"
+                        prefix = ""
+                    elif cat == "screenshot":
+                        sub = "Ekran_Goruntuleri"
+                        prefix = ""
+                    elif cat == "raw_pair_extra":
+                        sub = "RAW_Kopyalari"
+                        prefix = ""
                     elif cat == "corrupt_or_empty":
                         sub = "Bozuk_ve_Bos_Dosyalar"
                         prefix = ""
@@ -2439,6 +3066,11 @@ class ArchiveExecutor:
                             f"   Kaynak : {src}\n"
                             f"   Sebep  : {dinfo['reason']}\n"
                         )
+                        completed_cp[fid] = {"dst": str(dst), "bucket": "delete"}
+                        processed_since_cp += 1
+                        if processed_since_cp >= 5:
+                            save_checkpoint()
+                            processed_since_cp = 0
                         with self.lock:
                             self.moved_to_delete += 1
                             self.done += 1
@@ -2455,7 +3087,15 @@ class ArchiveExecutor:
                 # -------------------------------------------------------------
                 asg = file_assignment.get(fid)
                 meta = meta_by_id.get(fid, {})
-                if not asg:
+                place_tag = ""
+                if fid in screenshot_set and screenshot_mode == "separate":
+                    ts = meta.get("timestamp", 0)
+                    if ts > 0:
+                        dt = datetime.fromtimestamp(ts)
+                        rel_dir = f"Ekran_Goruntuleri/{dt.year}/{MONTH_NAMES_TR[dt.month]}"
+                    else:
+                        rel_dir = "Ekran_Goruntuleri"
+                elif not asg:
                     ts = meta.get("timestamp", 0)
                     if ts > 0:
                         dt = datetime.fromtimestamp(ts)
@@ -2469,6 +3109,7 @@ class ArchiveExecutor:
                         custom_name = custom_cluster_names.get(cid)
                         fname = sanitize_folder_name(custom_name, max_len=60) if custom_name else cobj["folder_name"]
                         rel_dir = f"{cobj['year']}/{cobj['month_folder']}/{fname}"
+                        place_tag = cobj.get("place") or sanitize_folder_name(cobj.get("hint") or "", 20)
                     elif cid and not group_events:
                         rel_dir = f"{asg['year']}/{asg['month_folder']}"
                     else:
@@ -2482,6 +3123,30 @@ class ArchiveExecutor:
                 clean_stem = Path(clean_name).stem or f"dosya_{fid}"
                 real_ext = (item.get("ext") or src.suffix).lower()
 
+                # Opsiyonel temiz tarih+yer dosya adlandırma (Live Photo / RAW+JPG çiftleri aynı gövdeyi paylaşır!)
+                if standardize_names:
+                    partner_id = pair_link.get(fid)
+                    if partner_id and partner_id in std_pair_stems:
+                        clean_stem = std_pair_stems[partner_id]
+                    else:
+                        ts = meta.get("timestamp", 0)
+                        if ts > 0:
+                            dt_part = datetime.fromtimestamp(ts).strftime("%Y-%m-%d_%H-%M-%S")
+                        else:
+                            dt_part = "Tarihsiz"
+                        if not place_tag and meta.get("gps"):
+                            pl = lookup_offline_place(meta["gps"][0], meta["gps"][1])
+                            if pl:
+                                place_tag = pl[0]
+                        orig_short = sanitize_folder_name(clean_stem, max_len=24)
+                        parts = [dt_part]
+                        if place_tag:
+                            parts.append(sanitize_folder_name(place_tag, max_len=20))
+                        parts.append(orig_short)
+                        clean_stem = "_".join(parts)
+                        std_pair_stems[fid] = clean_stem
+                    clean_name = f"{clean_stem}{real_ext}"
+
                 was_fixed = False
 
                 # Eksik veya yanlış uzantıyı otomatik düzelt
@@ -2490,7 +3155,8 @@ class ArchiveExecutor:
                     was_fixed = True
 
                 # Hasarlı veya uyumsuz medya otomatik onarım / dönüştürme (DOĞRUDAN AYNI KLASÖRE!)
-                needs_media_repair = auto_fix_media and item["kind"] in ("image", "video") and any(
+                # RAW+JPG çiftinde korunan RAW dosyalarını JPG'ye ezmeden ham (.dng/.cr2/.arw) olarak koru!
+                needs_media_repair = auto_fix_media and item["kind"] in ("image", "video") and not (fid in raw_keep_ids and not item.get("is_corrupt")) and any(
                     x in issues for x in (
                         "codec_incompatible", "format_needs_convert",
                         "corrupt_header", "corrupt_video", "corrupt_image", "extension_mismatch"
@@ -2506,14 +3172,12 @@ class ArchiveExecutor:
                         if ok_rep and repaired_path:
                             dst_final = repaired_path
                             was_fixed = True
-                            # Taşıma modunda onarılan orijinali kaybetmemek için Silinecekler/Onarilan_Orijinaller'e taşı
                             if mode == "move" and src.exists():
                                 undo_created.append(str(repaired_path))
                                 orig_dst = _unique_path(silinecekler_root / "Onarilan_Orijinaller", src.name.lstrip(".") or src.name)
                                 shutil.move(str(src), str(orig_dst))
                                 undo_moves.append({"src": str(src), "dst": str(orig_dst)})
                         else:
-                            # Onarım yapılamazsa (örn. ffmpeg yoksa) yine de dosyayı kaybetmeden kopyala/taşı
                             dst_final = _unique_path(target_dir, clean_name)
                             transfer_file(src, dst_final)
                             with self.lock:
@@ -2522,19 +3186,23 @@ class ArchiveExecutor:
                         dst_final = _unique_path(target_dir, clean_name)
                         transfer_file(src, dst_final)
 
-                    # Erişim / gizli / kilit / izin düzeltme
                     if auto_fix_access and dst_final:
                         _fix_file_permissions_inplace(dst_final)
                         if any(x in issues for x in ("hidden_dot", "hidden_flag", "finder_info_corrupt", "locked", "quarantine", "permission_denied", "not_writable")):
                             was_fixed = True
 
-                    # Gerçek çekim (EXIF / video / dosya adı) tarihini dosya zaman damgasına işle
                     if fix_exif_dates and dst_final and meta.get("timestamp", 0) > 0:
                         ts = meta["timestamp"]
                         try:
                             os.utime(dst_final, (ts, ts))
                         except OSError:
                             pass
+
+                    completed_cp[fid] = {"dst": str(dst_final), "bucket": "archive"}
+                    processed_since_cp += 1
+                    if processed_since_cp >= 5:
+                        save_checkpoint()
+                        processed_since_cp = 0
 
                     with self.lock:
                         self.archived += 1
@@ -2546,6 +3214,15 @@ class ArchiveExecutor:
                         self.failed += 1
                         self.done += 1
                         self.messages.append(f"Arşivleme hatası ({src.name}): {e}")
+
+            # İşlem iptal edilmeden ve hatasız tamamlandıysa checkpoint dosyasını temizle
+            if not self.cancel_requested and self.failed == 0 and cp_path.exists():
+                try:
+                    cp_path.unlink()
+                except OSError:
+                    pass
+            elif completed_cp:
+                save_checkpoint()
 
             # Tekrarlayan klasörleri rapora ekle
             if plan.get("duplicate_folders"):
