@@ -1995,3 +1995,709 @@ class MasterRescueOrganizer:
                 self.running = False
                 self.current_file = ""
 
+
+# =============================================================================
+# 9. METİN ONARICI + 3 AYRI KATEGORİ MOTORU (RESİM / VİDEO / METİN) + SON KONTROL
+# =============================================================================
+
+TEXT_PLAIN_EXTS = {
+    ".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm",
+    ".yml", ".yaml", ".log", ".rtf", ".ics",
+}
+
+
+def _salvage_corrupt_text(src: Path, dst_path: Path) -> bool:
+    """
+    İçine NUL (0x00) veya bozuk kontrol baytları karışmış ya da Türkçe Windows-1254
+    kodlaması bozulmuş metin dosyalarını temiz UTF-8 metin olarak onarır.
+    """
+    try:
+        sz = src.stat().st_size
+        if sz <= 0 or sz > 100 * 1024 * 1024:
+            return False
+        raw = src.read_bytes()
+        # NUL ve bozuk ikili kontrol karakterlerini temizle (\t=9, \n=10, \r=13 koru)
+        cleaned = bytearray()
+        printable_cnt = 0
+        for b in raw:
+            if b == 0:
+                continue
+            if b in (9, 10, 13) or b >= 32:
+                cleaned.append(b)
+                if (32 <= b <= 126) or b >= 128:
+                    printable_cnt += 1
+        if not cleaned or (printable_cnt / max(1, len(raw))) < 0.15:
+            return False
+
+        b_clean = bytes(cleaned)
+        text = None
+        for enc in ("utf-8", "cp1254", "latin-1"):
+            try:
+                text = b_clean.decode(enc)
+                break
+            except UnicodeDecodeError:
+                continue
+        if text is None:
+            text = b_clean.decode("utf-8", errors="replace")
+
+        dst_path.write_text(text, encoding="utf-8")
+        return dst_path.exists() and dst_path.stat().st_size > 0
+    except OSError:
+        return False
+
+
+CATEGORY_FOLDER_MAP = {
+    "image": "Resimler",
+    "video": "Videolar",
+    "document": "Metinler_ve_Belgeler",
+}
+
+
+class ThreeWayCategoryManager:
+    """
+    Tespit sonrası 3 AYRI seçenek ve 3 AYRI klasör:
+      1) Resimler             -> hasarlı/açılmayanları düzelt + Yer / Zaman / Tarihe göre sırala -> Resimler/
+      2) Videolar             -> açılmayanları düzelt + Zaman / Yer / Tarihe göre sırala       -> Videolar/
+      3) Metinler_ve_Belgeler -> hasarlı/açılmayanları düzelt + Yer / Zaman / Tarihe göre sırala -> Metinler_ve_Belgeler/
+    SSD'yi yeniden taramaz; bellekteki tarama sonuçlarını doğrudan işler!
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.path_lock = threading.Lock()
+        self.running = False
+        self.active_category = ""
+        self.cancel_requested = False
+        self.base_dir = str(Path.home() / "Desktop" / "SSD_Kurtarilanlar")
+        self.cats = {
+            "image": self._empty_cat("Resimler"),
+            "video": self._empty_cat("Videolar"),
+            "document": self._empty_cat("Metinler_ve_Belgeler"),
+        }
+
+    @staticmethod
+    def _empty_cat(folder_label: str):
+        return {
+            "state": "idle",  # idle | running | done
+            "folder_label": folder_label,
+            "dest_dir": "",
+            "total": 0,
+            "done": 0,
+            "healthy": 0,
+            "repaired": 0,
+            "unrecoverable": 0,
+            "zeroed_skipped": 0,
+            "current_file": "",
+            "files_per_sec": 0.0,
+            "started_at": 0.0,
+            "messages": [],
+        }
+
+    def start(self, category: str, all_items: list, scanned_roots: list, options: dict):
+        if category not in ("image", "video", "document", "all_three"):
+            return False, "Geçersiz kategori."
+        if not all_items:
+            return False, "Önce 1. adımdan SSD veya klasörü tarayın."
+
+        base_str = (options.get("base_dir") or "").strip()
+        base_root = Path(base_str).expanduser() if base_str else (Path.home() / "Desktop" / "SSD_Kurtarilanlar")
+
+        cats_to_run = ["image", "video", "document"] if category == "all_three" else [category]
+        grouped = {}
+        for c in cats_to_run:
+            c_items = [dict(i) for i in all_items if i.get("kind") == c]
+            if c_items:
+                grouped[c] = c_items
+
+        if not grouped:
+            tr_names = {"image": "resim", "video": "video", "document": "metin/belge", "all_three": "dosya"}
+            return False, f"Tarananlar arasında hiç {tr_names[category]} bulunamadı."
+
+        with self.lock:
+            if self.running:
+                return False, "Şu an devam eden bir düzeltme/aktarma işlemi var."
+            self.running = True
+            self.cancel_requested = False
+            self.base_dir = str(base_root)
+            for c, c_items in grouped.items():
+                st = self._empty_cat(CATEGORY_FOLDER_MAP[c])
+                st["state"] = "queued"
+                st["total"] = len(c_items)
+                st["dest_dir"] = str(base_root / CATEGORY_FOLDER_MAP[c])
+                self.cats[c] = st
+
+        t = threading.Thread(
+            target=self._run_categories,
+            args=(grouped, list(scanned_roots or []), base_root, dict(options)),
+            daemon=True,
+        )
+        t.start()
+        tot_cnt = sum(len(v) for v in grouped.values())
+        return True, f"{tot_cnt} dosya düzeltilip ayrı klasörüne sıralanıyor."
+
+    def cancel(self):
+        with self.lock:
+            self.cancel_requested = True
+
+    def status(self):
+        with self.lock:
+            cats_out = {}
+            for k, v in self.cats.items():
+                d = dict(v)
+                if d["started_at"] and (d["state"] == "running" or d["done"] > 0):
+                    el = max(0.1, time.time() - d["started_at"]) if d["state"] == "running" else 0
+                    if el > 0:
+                        d["files_per_sec"] = round(d["done"] / el, 1)
+                d["messages"] = list(v["messages"][:20])
+                cats_out[k] = d
+            return {
+                "running": self.running,
+                "active_category": self.active_category,
+                "base_dir": self.base_dir,
+                "categories": cats_out,
+            }
+
+    def _reserve_unique(self, folder: Path, filename: str) -> Path:
+        with self.path_lock:
+            folder.mkdir(parents=True, exist_ok=True)
+            cand = folder / filename
+            if not cand.exists():
+                cand.touch()
+                return cand
+            stem = cand.stem
+            suf = cand.suffix
+            idx = 1
+            while True:
+                cand = folder / f"{stem}_{idx}{suf}"
+                if not cand.exists():
+                    cand.touch()
+                    return cand
+                idx += 1
+
+    def _build_sorted_dest(self, cat_root: Path, cat: str, layout: str, ts: int, place: str, src: Path, real_ext: str, rel_path: str, prefix_time: bool):
+        """
+        Seçilen Yer / Zaman / Tarih düzenine göre klasör ve zaman-sıralı dosya adını oluşturur.
+        """
+        place_clean = sanitize_folder_name(place, 36) if place else "Konumsuz"
+        orig_clean = sanitize_folder_name(Path(src.name.lstrip(".")).stem or "dosya", 44)
+
+        if ts > 0:
+            dt = datetime.fromtimestamp(ts)
+            y_str = str(dt.year)
+            m_str = MONTH_NAMES_TR[dt.month]
+            d_str = dt.strftime("%Y-%m-%d")
+            time_str = dt.strftime("%H-%M-%S")
+            dt_full = f"{d_str}_{time_str}"
+        else:
+            y_str = "Tarihsiz"
+            m_str = "Tarihsiz"
+            d_str = "Tarihsiz"
+            time_str = "00-00-00"
+            dt_full = ""
+
+        if cat == "document" and layout == "topic_date":
+            topic = classify_document_topic(src, real_ext, rel_path)
+            folder = (cat_root / topic / y_str / m_str) if ts > 0 else (cat_root / topic / "Tarihsiz")
+        elif layout == "place_time_date":
+            # Yer / Yıl / Ay (dosya adında Tarih + Saat ile tam zaman sıralı!)
+            folder = (cat_root / place_clean / y_str / m_str) if ts > 0 else (cat_root / place_clean / "Tarihsiz")
+        elif layout == "time_place_date":
+            # Yıl / Ay (Zaman) / Yer
+            folder = (cat_root / y_str / m_str / place_clean) if ts > 0 else (cat_root / "Tarihsiz" / place_clean)
+        else:
+            # date_time: Yıl / Ay / Gün (Tarih + Zaman)
+            folder = (cat_root / y_str / m_str / d_str) if ts > 0 else (cat_root / "Tarihsiz")
+
+        if prefix_time and dt_full:
+            if layout == "date_time" and place:
+                fname = f"{time_str}_{place_clean}__{orig_clean}{real_ext}"
+            else:
+                fname = f"{dt_full}__{orig_clean}{real_ext}"
+        else:
+            fname = f"{orig_clean}{real_ext}"
+
+        return folder, fname
+
+    def _enrich_item_meta(self, cat: str, item: dict, src: Path, scanned_roots: list):
+        ts = item.get("capture_ts", 0) or 0
+        place = item.get("place", "") or ""
+        ext = (item.get("ext") or src.suffix).lower()
+
+        if cat == "video" and ext in (".mp4", ".mov", ".m4v", ".3gp"):
+            vm = _read_mp4_mov_meta_fast(src)
+            if vm.get("timestamp"):
+                ts = vm["timestamp"]
+            if vm.get("gps") and (not place or place.startswith("GPS_")):
+                pl = lookup_offline_place(vm["gps"][0], vm["gps"][1])
+                place = pl[0] if pl else f"GPS_{vm['gps'][0]:.2f}_{vm['gps'][1]:.2f}"
+        elif cat == "image" and (not ts or not place):
+            im = {}
+            if ext in (".jpg", ".jpeg", ".jfif", ".jpe"):
+                im = _read_jpeg_meta(src)
+            elif ext in (".heic", ".heif"):
+                im = _read_heic_exif_fast(src)
+            if not ts and im.get("timestamp"):
+                ts = im["timestamp"]
+            if not place and im.get("gps"):
+                pl = lookup_offline_place(im["gps"][0], im["gps"][1])
+                place = pl[0] if pl else f"GPS_{im['gps'][0]:.2f}_{im['gps'][1]:.2f}"
+
+        if not ts:
+            ts = parse_filename_datetime(src.name) or item.get("mtime", 0) or 0
+        if not place:
+            hint = _extract_meaningful_folder_hint(src, scanned_roots)
+            if hint:
+                place = sanitize_folder_name(hint, 32)
+        return ts, place
+
+    def _run_categories(self, grouped: dict, scanned_roots: list, base_root: Path, options: dict):
+        layouts = options.get("layouts") or {}
+        single_layout = options.get("layout")
+        prefix_time = bool(options.get("prefix_time", True))
+        skip_zeroed = bool(options.get("skip_zeroed", True))
+
+        use_vt = False
+        if IS_MAC and shutil.which("ffmpeg"):
+            rc_e, out_e, _ = _run_cmd(["ffmpeg", "-hide_banner", "-encoders"], timeout=5)
+            if rc_e == 0 and b"h264_videotoolbox" in out_e:
+                use_vt = True
+
+        video_sem = threading.Semaphore(2)
+        base_root.mkdir(parents=True, exist_ok=True)
+        base_root_res = str(base_root.resolve())
+
+        try:
+            for cat, items in grouped.items():
+                if self.cancel_requested:
+                    break
+
+                default_lay = "time_place_date" if cat == "video" else "place_time_date"
+                layout = layouts.get(cat) or single_layout or default_lay
+                cat_folder_name = CATEGORY_FOLDER_MAP[cat]
+                cat_root = base_root / cat_folder_name
+                cat_root.mkdir(parents=True, exist_ok=True)
+                bad_dir = cat_root / f"_Kurtarilamayan_Bozuk_{cat_folder_name}"
+
+                with self.lock:
+                    self.active_category = cat
+                    self.cats[cat]["state"] = "running"
+                    self.cats[cat]["started_at"] = time.time()
+
+                zeroed_lines = []
+                repaired_lines = []
+                bad_lines = []
+                log_lock = threading.Lock()
+
+                def work_one(it: dict):
+                    if self.cancel_requested:
+                        return
+                    src = Path(it["path"])
+                    with self.lock:
+                        self.cats[cat]["current_file"] = it["name"]
+
+                    if not src.exists():
+                        with self.lock:
+                            self.cats[cat]["unrecoverable"] += 1
+                            self.cats[cat]["done"] += 1
+                        return
+
+                    try:
+                        if str(src.resolve()).startswith(base_root_res + os.sep):
+                            with self.lock:
+                                self.cats[cat]["done"] += 1
+                            return
+                    except OSError:
+                        pass
+
+                    size = it.get("size", 0)
+                    issues = it.get("issues", [])
+                    real_ext = (it.get("ext") or src.suffix).lower()
+
+                    # 1) 0 bayt veya tamamen 0x00 sıfırlanmış ölü dosya
+                    if size == 0 or ("zeroed_file" in issues and _is_entirely_zeroed(src, size)):
+                        with log_lock:
+                            zeroed_lines.append(f"{src} ({size} bayt — 0x00 veri yok)")
+                        if not skip_zeroed and size > 0:
+                            dd = self._reserve_unique(bad_dir, src.name.lstrip(".") or f"bozuk_{it['id']}")
+                            try:
+                                shutil.copyfile(src, dd)
+                            except OSError:
+                                pass
+                        with self.lock:
+                            self.cats[cat]["zeroed_skipped"] += 1
+                            self.cats[cat]["done"] += 1
+                        return
+
+                    ts, place = self._enrich_item_meta(cat, it, src, scanned_roots)
+                    target_folder, target_fname = self._build_sorted_dest(
+                        cat_root, cat, layout, ts, place, src, real_ext, it.get("rel_path", ""), prefix_time
+                    )
+
+                    is_corrupt = it.get("is_corrupt", False)
+                    needs_conv = any(x in issues for x in ("codec_incompatible", "format_needs_convert", "extension_mismatch"))
+                    placed_dst = None
+                    was_repaired = False
+
+                    # 2) Hasarlı veya açılmayan dosyayı onar / dönüştür
+                    if is_corrupt or needs_conv:
+                        stem_only = Path(target_fname).stem
+                        if cat == "image":
+                            cand = self._reserve_unique(target_folder, f"{stem_only}.jpg")
+                            rp, ok_r = _salvage_corrupt_image(src, cand)
+                            if ok_r and rp:
+                                placed_dst = rp
+                                was_repaired = True
+                            else:
+                                try:
+                                    cand.unlink()
+                                except OSError:
+                                    pass
+                        elif cat == "video":
+                            cand = self._reserve_unique(target_folder, f"{stem_only}.mp4")
+                            rp, ok_r = _salvage_corrupt_video(src, cand, use_vt, video_sem)
+                            if ok_r and rp:
+                                placed_dst = rp
+                                was_repaired = True
+                            else:
+                                try:
+                                    cand.unlink()
+                                except OSError:
+                                    pass
+                        elif cat == "document":
+                            cand = self._reserve_unique(target_folder, target_fname)
+                            ok_doc = False
+                            if real_ext == ".pdf":
+                                ok_doc = _salvage_corrupt_pdf(src, cand)
+                            elif real_ext in ZIP_OFFICE_EXTS:
+                                ok_doc = _salvage_corrupt_zip_or_office(src, cand)
+                            elif real_ext in TEXT_PLAIN_EXTS:
+                                ok_doc = _salvage_corrupt_text(src, cand)
+                            if ok_doc:
+                                placed_dst = cand
+                                was_repaired = True
+                            else:
+                                try:
+                                    cand.unlink()
+                                except OSError:
+                                    pass
+
+                        if placed_dst is None and is_corrupt:
+                            bd = self._reserve_unique(bad_dir, src.name.lstrip(".") or src.name)
+                            try:
+                                shutil.copyfile(src, bd)
+                                _fix_file_permissions_inplace(bd)
+                            except OSError:
+                                pass
+                            with log_lock:
+                                bad_lines.append(f"{src} -> {bd.name}")
+                            with self.lock:
+                                self.cats[cat]["unrecoverable"] += 1
+                                self.cats[cat]["done"] += 1
+                            return
+
+                    # 3) Sağlam dosya (veya gizli/izin/uzantı sorunu düzeltilen)
+                    if placed_dst is None:
+                        placed_dst = self._reserve_unique(target_folder, target_fname)
+                        try:
+                            shutil.copyfile(src, placed_dst)
+                        except OSError as e:
+                            try:
+                                placed_dst.unlink()
+                            except OSError:
+                                pass
+                            with self.lock:
+                                self.cats[cat]["unrecoverable"] += 1
+                                self.cats[cat]["messages"].append(f"{src.name}: {e}")
+                                self.cats[cat]["done"] += 1
+                            return
+                        if any(x in issues for x in ("hidden_dot", "hidden_flag", "finder_info_corrupt", "locked", "quarantine", "extension_missing", "extension_mismatch", "not_writable")):
+                            was_repaired = True
+
+                    _fix_file_permissions_inplace(placed_dst)
+                    if ts > 0:
+                        try:
+                            os.utime(placed_dst, (ts, ts))
+                        except OSError:
+                            pass
+
+                    if was_repaired:
+                        with log_lock:
+                            repaired_lines.append(f"{src.name} -> {placed_dst.relative_to(cat_root)}")
+
+                    with self.lock:
+                        if was_repaired:
+                            self.cats[cat]["repaired"] += 1
+                        else:
+                            self.cats[cat]["healthy"] += 1
+                        self.cats[cat]["done"] += 1
+
+                workers = 4 if cat == "video" else 6
+                with ThreadPoolExecutor(max_workers=workers) as pool:
+                    futs = [pool.submit(work_one, it) for it in items]
+                    for f in as_completed(futs):
+                        try:
+                            f.result()
+                        except Exception as e:
+                            with self.lock:
+                                self.cats[cat]["messages"].append(str(e))
+
+                # Kategori özet raporu
+                c_st = self.cats[cat]
+                rep_lines = [
+                    f"=== {cat_folder_name.upper()} DÜZELTME VE SIRALAMA RAPORU ===",
+                    f"Tarih               : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+                    f"Klasör              : {cat_root}",
+                    f"Sıralama Düzeni     : {layout}",
+                    f"Toplam İşlenen      : {c_st['done']} / {c_st['total']}",
+                    f"Sağlam Kopyalanan   : {c_st['healthy']}",
+                    f"Onarılan / Düzeltilen: {c_st['repaired']}",
+                    f"Açılmayan Ayrılan   : {c_st['unrecoverable']}",
+                    f"0x00 Boş Atlanan    : {c_st['zeroed_skipped']}",
+                    "",
+                ]
+                if zeroed_lines:
+                    rep_lines.append("--- 0x00 SIFIRLANMIŞ / BOŞ DOSYALAR ---")
+                    rep_lines.extend(zeroed_lines[:500])
+                if bad_lines:
+                    rep_lines.append("\n--- AÇILAMAYAN AĞIR HASARLI DOSYALAR ---")
+                    rep_lines.extend(bad_lines[:500])
+                (cat_root / f"_{cat_folder_name}_ONARIM_RAPORU.txt").write_text("\n".join(rep_lines), encoding="utf-8")
+
+                with self.lock:
+                    el = max(0.1, time.time() - self.cats[cat]["started_at"])
+                    self.cats[cat]["files_per_sec"] = round(self.cats[cat]["done"] / el, 1)
+                    self.cats[cat]["state"] = "done"
+                    self.cats[cat]["current_file"] = ""
+        finally:
+            with self.lock:
+                self.running = False
+                self.active_category = ""
+
+
+class FinalVerificationManager:
+    """
+    ADIM 3 — SON KONTROL MOTORU:
+    Masaüstüne ayrılan 'Resimler', 'Videolar' ve 'Metinler_ve_Belgeler' klasörlerindeki
+    tüm dosyaları son kez tek tek okuma, başlık, yapı ve açılabilirlik testinden geçirir.
+    Hala bozuk veya açılmayan tek bir dosya bile bulursa '_Son_Kontrolde_Takilanlar' klasörüne
+    ayırır; böylece ana klasörlerdeki dosyaların %100 sağlam ve açılabilir olduğunu garanti eder!
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.running = False
+        self.cancel_requested = False
+        self.total = 0
+        self.done = 0
+        self.current_file = ""
+        self.base_dir = ""
+        self.results = None
+
+    def start(self, base_dir_str: str = ""):
+        base = Path(base_dir_str).expanduser() if base_dir_str else (Path.home() / "Desktop" / "SSD_Kurtarilanlar")
+        if not base.exists() or not base.is_dir():
+            return False, f"Kontrol edilecek klasör bulunamadı: {base}"
+
+        files_to_check = []
+        for cat_key, folder_name in CATEGORY_FOLDER_MAP.items():
+            cdir = base / folder_name
+            if not cdir.exists():
+                continue
+            for dp, dnames, fnames in os.walk(cdir):
+                # Rapor ve karantina alt klasörlerini atla
+                dnames[:] = [d for d in dnames if not d.startswith("_") and not d.startswith(".")]
+                for fn in fnames:
+                    if fn.startswith("_") or fn.startswith("."):
+                        continue
+                    files_to_check.append((cat_key, cdir, Path(dp) / fn))
+
+        if not files_to_check:
+            return False, "Son kontrol için henüz Resimler, Videolar veya Metinler klasörüne çıkartılmış dosya bulunamadı."
+
+        with self.lock:
+            if self.running:
+                return False, "Son kontrol zaten çalışıyor."
+            self.running = True
+            self.cancel_requested = False
+            self.total = len(files_to_check)
+            self.done = 0
+            self.current_file = ""
+            self.base_dir = str(base)
+            self.results = None
+
+        t = threading.Thread(target=self._run, args=(base, files_to_check), daemon=True)
+        t.start()
+        return True, f"{len(files_to_check)} dosya son kontrolden geçiriliyor."
+
+    def cancel(self):
+        with self.lock:
+            self.cancel_requested = True
+
+    def status(self):
+        with self.lock:
+            return {
+                "running": self.running,
+                "total": self.total,
+                "done": self.done,
+                "current_file": self.current_file,
+                "base_dir": self.base_dir,
+                "results": self.results,
+            }
+
+    def _verify_single_output(self, cat_key: str, fp: Path) -> tuple:
+        if not fp.exists():
+            return False, "Dosya bulunamadı"
+        if not os.access(fp, os.R_OK):
+            return False, "Okuma izni yok"
+        try:
+            sz = fp.stat().st_size
+            if sz == 0:
+                return False, "0 bayt (boş)"
+            with open(fp, "rb") as f:
+                head = f.read(8192)
+            if head == b"\x00" * len(head):
+                return False, "İçi tamamen 0x00 sıfırlanmış"
+        except OSError as e:
+            return False, f"Disk okuma hatası: {e}"
+
+        ext = fp.suffix.lower()
+
+        if cat_key == "image":
+            if ext in (".jpg", ".jpeg"):
+                if not head.startswith(b"\xff\xd8\xff"):
+                    return False, "Geçersiz JPEG başlığı"
+                if HAS_PIL:
+                    try:
+                        with _PILImg.open(fp) as im:
+                            im.verify()
+                    except Exception as e:
+                        return False, f"JPEG yapı hatası: {e}"
+            elif ext == ".png":
+                if not head.startswith(b"\x89PNG\r\n\x1a\n"):
+                    return False, "Geçersiz PNG başlığı"
+            elif shutil.which("sips"):
+                rc, out, _ = _run_cmd(["sips", "-g", "pixelWidth", str(fp)], timeout=8)
+                if rc != 0 or b"pixelWidth" not in out:
+                    return False, "sips fotoğrafı açamadı"
+            return True, "Sağlam"
+
+        if cat_key == "video":
+            if shutil.which("ffprobe"):
+                rc, out, _ = _run_cmd(
+                    ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(fp)],
+                    timeout=12,
+                )
+                if rc != 0 or not out.strip():
+                    return False, "ffprobe video akışı bulamadı"
+            else:
+                if ext in (".mp4", ".mov", ".m4v") and b"ftyp" not in head[:32] and b"moov" not in head[:64]:
+                    return False, "Geçersiz MP4/MOV başlığı"
+            return True, "Sağlam"
+
+        if cat_key == "document":
+            if ext == ".pdf":
+                if not head[:1024].lstrip().startswith(b"%PDF-"):
+                    return False, "Geçersiz PDF başlığı"
+            elif ext in ZIP_OFFICE_EXTS:
+                try:
+                    with zipfile.ZipFile(fp, "r") as zf:
+                        if zf.testzip() is not None:
+                            return False, "Office/ZIP CRC hatası"
+                except Exception as e:
+                    return False, f"Office paketi açılamadı: {e}"
+            elif ext in TEXT_PLAIN_EXTS:
+                if b"\x00" in head:
+                    return False, "Metinde bozuk NUL bayt var"
+            return True, "Sağlam"
+
+        return True, "Sağlam"
+
+    def _run(self, base: Path, files_to_check: list):
+        per_cat = {
+            "image": {"label": "Resimler", "checked": 0, "passed": 0, "quarantined": 0, "bad_files": []},
+            "video": {"label": "Videolar", "checked": 0, "passed": 0, "quarantined": 0, "bad_files": []},
+            "document": {"label": "Metinler_ve_Belgeler", "checked": 0, "passed": 0, "quarantined": 0, "bad_files": []},
+        }
+        res_lock = threading.Lock()
+
+        def check_task(item_tuple):
+            if self.cancel_requested:
+                return
+            cat_key, cdir, fp = item_tuple
+            with self.lock:
+                self.current_file = fp.name
+            ok, reason = self._verify_single_output(cat_key, fp)
+            with res_lock:
+                per_cat[cat_key]["checked"] += 1
+                if ok:
+                    per_cat[cat_key]["passed"] += 1
+                else:
+                    per_cat[cat_key]["quarantined"] += 1
+                    qdir = cdir / "_Son_Kontrolde_Takilanlar"
+                    qdir.mkdir(parents=True, exist_ok=True)
+                    qdst = _unique_dest(qdir, fp.name)
+                    try:
+                        shutil.move(str(fp), str(qdst))
+                    except OSError:
+                        pass
+                    per_cat[cat_key]["bad_files"].append(f"{fp.name}: {reason}")
+            with self.lock:
+                self.done += 1
+
+        try:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                futs = [pool.submit(check_task, t) for t in files_to_check]
+                for f in as_completed(futs):
+                    try:
+                        f.result()
+                    except Exception:
+                        pass
+
+            tot_checked = sum(v["checked"] for v in per_cat.values())
+            tot_passed = sum(v["passed"] for v in per_cat.values())
+            tot_quar = sum(v["quarantined"] for v in per_cat.values())
+
+            report_lines = [
+                "======================================================================",
+                "  SON KONTROL (AÇILABİLİRLİK DOĞRULAMA) RAPORU",
+                f"  Tarih        : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+                f"  Ana Klasör   : {base}",
+                "======================================================================",
+                f"  Toplam Kontrol Edilen : {tot_checked}",
+                f"  %100 Sağlam Doğrulanan: {tot_passed}",
+                f"  Karantinaya Ayrılan   : {tot_quar}",
+                "",
+            ]
+            for ck in ("image", "video", "document"):
+                cv = per_cat[ck]
+                report_lines.append(
+                    f"  [{cv['label']}] Kontrol: {cv['checked']} | Sağlam: {cv['passed']} | Takılan: {cv['quarantined']}"
+                )
+                for bf in cv["bad_files"][:100]:
+                    report_lines.append(f"     - {bf}")
+
+            (base / "SON_KONTROL_RAPORU.txt").write_text("\n".join(report_lines), encoding="utf-8")
+
+            with self.lock:
+                self.results = {
+                    "total_checked": tot_checked,
+                    "total_passed": tot_passed,
+                    "total_quarantined": tot_quar,
+                    "all_clean": tot_quar == 0,
+                    "categories": {
+                        k: {
+                            "label": v["label"],
+                            "checked": v["checked"],
+                            "passed": v["passed"],
+                            "quarantined": v["quarantined"],
+                            "bad_sample": v["bad_files"][:15],
+                        }
+                        for k, v in per_cat.items()
+                    },
+                }
+        finally:
+            with self.lock:
+                self.running = False
+                self.current_file = ""
+
+

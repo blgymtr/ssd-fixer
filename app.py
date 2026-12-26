@@ -49,7 +49,9 @@ from organizer import (  # noqa: E402
 )
 from toolkit import (  # noqa: E402
     DiskDiffSyncManager,
+    FinalVerificationManager,
     MasterRescueOrganizer,
+    ThreeWayCategoryManager,
     VideoCompressorManager,
     analyze_ssd_health,
     compute_disk_space_map,
@@ -375,8 +377,23 @@ def list_external_disks():
     return disks
 
 
+_MAC_VOL_CACHE = {}
+
+
 def get_mac_volume_info(mount_path: Path):
-    """macOS diskutil info -plist ile harici SSD detaylarını okur."""
+    """macOS diskutil info -plist ile harici SSD detaylarını okur (60 sn önbellekli — SSD'yi yormaz!)."""
+    key = str(mount_path)
+    now = time.time()
+    cached = _MAC_VOL_CACHE.get(key)
+    if cached and (now - cached[0] < 60.0 or SCANNER.scanning):
+        info_copy = dict(cached[1])
+        try:
+            du = shutil.disk_usage(mount_path)
+            info_copy["free_gb"] = round(du.free / (1024 ** 3), 1)
+        except OSError:
+            pass
+        return info_copy
+
     info = {
         "name": mount_path.name,
         "path": str(mount_path),
@@ -424,6 +441,7 @@ def get_mac_volume_info(mount_path: Path):
                 )
         except Exception:
             pass
+    _MAC_VOL_CACHE[key] = (now, dict(info))
     return info
 
 
@@ -971,8 +989,14 @@ class ScanManager:
             hidden_count = sum(1 for i in self.items if i["is_hidden"])
             format_count = sum(1 for i in self.items if i["is_format_issue"])
             image_count = sum(1 for i in self.items if i["kind"] == "image")
+            image_problem_count = sum(1 for i in self.items if i["kind"] == "image" and i["is_problem"])
+            image_corrupt_count = sum(1 for i in self.items if i["kind"] == "image" and i["is_corrupt"])
             video_count = sum(1 for i in self.items if i["kind"] == "video")
+            video_problem_count = sum(1 for i in self.items if i["kind"] == "video" and i["is_problem"])
+            video_corrupt_count = sum(1 for i in self.items if i["kind"] == "video" and i["is_corrupt"])
             doc_count = sum(1 for i in self.items if i["kind"] == "document")
+            doc_problem_count = sum(1 for i in self.items if i["kind"] == "document" and i["is_problem"])
+            doc_corrupt_count = sum(1 for i in self.items if i["kind"] == "document" and i["is_corrupt"])
             archive_count = sum(1 for i in self.items if i["kind"] == "archive")
             audio_count = sum(1 for i in self.items if i["kind"] == "audio")
             other_count = sum(1 for i in self.items if i["kind"] == "other")
@@ -992,8 +1016,14 @@ class ScanManager:
                 "hidden_count": hidden_count,
                 "format_count": format_count,
                 "image_count": image_count,
+                "image_problem_count": image_problem_count,
+                "image_corrupt_count": image_corrupt_count,
                 "video_count": video_count,
+                "video_problem_count": video_problem_count,
+                "video_corrupt_count": video_corrupt_count,
                 "doc_count": doc_count,
+                "doc_problem_count": doc_problem_count,
+                "doc_corrupt_count": doc_corrupt_count,
                 "archive_count": archive_count,
                 "audio_count": audio_count,
                 "other_count": other_count,
@@ -1010,6 +1040,8 @@ ARCHIVER = ArchiveExecutor()
 DIFFSYNC = DiskDiffSyncManager()
 COMPRESSOR = VideoCompressorManager()
 MASTER_RESCUE = MasterRescueOrganizer()
+THREE_WAY = ThreeWayCategoryManager()
+FINAL_CHECK = FinalVerificationManager()
 
 
 class StrictVerifyManager:
@@ -1946,6 +1978,12 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/master-rescue/status":
             return self._send_json(MASTER_RESCUE.status())
 
+        if path == "/api/threeway/status":
+            return self._send_json(THREE_WAY.status())
+
+        if path == "/api/final-check/status":
+            return self._send_json(FINAL_CHECK.status())
+
         if path == "/api/compress/candidates":
             with SCANNER.lock:
                 vids = [
@@ -2190,6 +2228,27 @@ class AppHandler(BaseHTTPRequestHandler):
 
         if path == "/api/master-rescue/cancel":
             MASTER_RESCUE.cancel()
+            return self._send_json({"ok": True})
+
+        if path == "/api/threeway/start":
+            cat = body.get("category", "all_three")
+            with SCANNER.lock:
+                items_copy = list(SCANNER.items)
+                roots_copy = list(SCANNER.target_paths)
+            ok, msg = THREE_WAY.start(cat, items_copy, roots_copy, body)
+            return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/threeway/cancel":
+            THREE_WAY.cancel()
+            return self._send_json({"ok": True})
+
+        if path == "/api/final-check/start":
+            base_dir = (body.get("base_dir") or "").strip() or THREE_WAY.base_dir
+            ok, msg = FINAL_CHECK.start(base_dir)
+            return self._send_json({"ok": ok, "message": msg}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/final-check/cancel":
+            FINAL_CHECK.cancel()
             return self._send_json({"ok": True})
 
         if path == "/api/verify/start":

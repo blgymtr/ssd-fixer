@@ -924,6 +924,36 @@
       grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
       gap: 14px;
     }
+    .three-col {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .opt3-card {
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+    }
+    .opt3-card.img-card { border-top: 4px solid #3b82f6; }
+    .opt3-card.vid-card { border-top: 4px solid #8b5cf6; }
+    .opt3-card.doc-card { border-top: 4px solid #f59e0b; }
+    .step-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 800;
+      font-size: 13px;
+      flex-shrink: 0;
+    }
   </style>
 </head>
 <body>
@@ -932,56 +962,56 @@
   <div class="brand">
     <div class="brand-icon">🛡️</div>
     <div>
-      <h1>MacBook &amp; SSD Tam Sağlık, Benzer Bulucu &amp; Akıllı Arşivleyici</h1>
-      <p>Dosya &amp; klasör tarama, benzer resim tespiti, Silinecekler ayırma, otomatik düzeltme ve Yıl/Ay + Tatil/Etkinlik arşivleme</p>
+      <h1>SSD Kurtarıcı &amp; Düzenleyici</h1>
+      <p>1. Tara &amp; Hasarlıları Bul  →  2. Resim / Video / Metin (3 Ayrı Klasör) Düzelt &amp; Sırala  →  3. Son Kontrol</p>
     </div>
   </div>
   <div class="header-actions">
-    <button class="btn btn-primary" onclick="startFullSystemScan()">💻 Tüm MacBook Sistemini Tara</button>
     <button class="btn" onclick="loadDisks()">🔄 Diskleri Yenile</button>
+    <button class="btn" onclick="toggleAdvancedNav()" id="btnToggleAdv">⚙️ Gelişmiş Araçlar</button>
   </div>
 </header>
 
-<nav class="workspace-nav">
-  <button class="nav-btn active" data-view="scan" onclick="switchView('scan')">🔍 1. Tarama &amp; Sağlık</button>
-  <button class="nav-btn" data-view="organize" onclick="switchView('organize')">🧠 2. Akıllı Arşiv, Benzerler &amp; Harita</button>
-  <button class="nav-btn" data-view="diff" onclick="switchView('diff')">🔄 3. İki Disk Karşılaştır &amp; Eşitle</button>
-  <button class="nav-btn" data-view="compress" onclick="switchView('compress')">🗜️ 4. Video Sıkıştır (Yer Aç)</button>
-  <button class="nav-btn" data-view="health" onclick="switchView('health')">📊 5. Disk Doluluk &amp; SSD Sağlık</button>
+<nav class="workspace-nav" id="advWorkspaceNav" style="display:none;">
+  <button class="nav-btn active" data-view="scan" onclick="switchView('scan')">🔍 Ana Ekran (3 Adım)</button>
+  <button class="nav-btn" data-view="organize" onclick="switchView('organize')">🧠 Benzer Bulucu &amp; Harita</button>
+  <button class="nav-btn" data-view="diff" onclick="switchView('diff')">🔄 İki Disk Eşitle</button>
+  <button class="nav-btn" data-view="compress" onclick="switchView('compress')">🗜️ Video Sıkıştır</button>
+  <button class="nav-btn" data-view="health" onclick="switchView('health')">📊 Doluluk &amp; SSD Sağlık</button>
 </nav>
 
 <div class="container">
 <div id="viewScan" class="view-pane active">
-  <!-- 1. SSD ve Klasör Seçimi -->
+  <!-- ADIM 1: TARA VE BOZUK / HASARLILARI TESPİT ET -->
   <div class="card">
     <div class="section-title">
-      <span>1. Taranacak SSD ve/veya Klasörleri Seçin (Birden Fazla Seçebilirsiniz)</span>
+      <span style="display:flex;align-items:center;gap:9px;font-size:15.5px;">
+        <span class="step-badge">1</span>
+        <span>SSD veya Klasörü Seçin → Tek Sefer Tara ve Hasarlıları Tespit Et</span>
+      </span>
       <span id="toolsStatus" class="pill">Araçlar kontrol ediliyor...</span>
     </div>
 
-    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">💿 Harici SSD'ler (tıklayıp ekleyin/çıkarın):</div>
+    <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">💿 Harici SSD'ler (tıklayıp seçin):</div>
     <div id="diskGrid" class="disk-grid"></div>
 
     <div style="font-size:12px;color:var(--muted);margin:10px 0 8px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-      <span>🖥️ Masaüstü Klasörleri &amp; Kısayollar (tıklayıp seçin):</span>
+      <span>🖥️ Veya Klasör Seçin:</span>
       <button class="btn btn-sm" onclick="pickFoldersFinder()">📁 Finder'dan Klasör Seç...</button>
     </div>
     <div id="quickFolders" class="folder-chips"></div>
 
     <div id="selectedTargetsWrap" style="display:none;margin-bottom:8px;">
-      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">✅ Seçili Taranacak Konumlar:</div>
+      <div style="font-size:12px;color:var(--muted);margin-bottom:6px;">✅ Taranacak Konum:</div>
       <div id="selectedTargets" class="selected-targets"></div>
     </div>
 
     <div class="path-row" style="align-items:center;">
-      <input type="text" id="targetPath" placeholder="Manuel klasör yolu ekleyip Enter'a basın (örn: /Users/.../Desktop/Klasor1)" onkeydown="if(event.key==='Enter') addManualPath()" />
+      <input type="text" id="targetPath" placeholder="Manuel klasör yolu (isteğe bağlı)" onkeydown="if(event.key==='Enter') addManualPath()" />
       <button class="btn" onclick="addManualPath()">➕ Ekle</button>
-      <label style="display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:#fcd34d;cursor:pointer;user-select:none;">
-        <input type="checkbox" id="deepVerify" checked style="width:16px;height:16px;accent-color:var(--accent);" />
-        🔬 Derin Hasar Kontrolü (sips / ffprobe)
-      </label>
-      <button class="btn btn-primary" id="btnScan" onclick="startScan()">🔍 Seçilileri Tara</button>
-      <button class="btn btn-danger" id="btnCancel" onclick="cancelScan()" style="display:none;">⏹ Durdur</button>
+      <input type="checkbox" id="deepVerify" style="display:none;" />
+      <button class="btn btn-primary" id="btnScan" onclick="startScan()" style="padding:10px 20px;font-size:14px;">🔍 Tara ve Hasarlı / Bozukları Tespit Et</button>
+      <button class="btn btn-danger" id="btnCancel" onclick="cancelScan()" style="display:none;">⏹ Taramayı Durdur</button>
     </div>
     <div id="toolsNote" class="tools-note"></div>
   </div>
@@ -995,201 +1025,228 @@
     <span class="pill pill-blue" id="scanTimer">0 sn</span>
   </div>
 
-  <!-- Özet İstatistikler -->
+  <!-- Sade Özet İstatistikler -->
   <div class="stats-bar" id="statsBar" style="display:none;">
-    <div class="stat-box" style="border-color:rgba(245,158,11,0.5);">
-      <div class="stat-val" style="color:#fcd34d;" id="stProblem">0</div>
-      <div class="stat-lbl">⚠️ Sorunlu / Erişim Engelli</div>
+    <div class="stat-box">
+      <div class="stat-val" id="stTotal">0</div>
+      <div class="stat-lbl">Toplam Bulunan Dosya</div>
     </div>
     <div class="stat-box" style="border-color:rgba(239,68,68,0.5);">
       <div class="stat-val" style="color:#fca5a5;" id="stCorrupt">0</div>
       <div class="stat-lbl">💥 Hasarlı / Bozuk</div>
     </div>
-    <div class="stat-box">
-      <div class="stat-val" id="stTotal">0</div>
-      <div class="stat-lbl">Toplam Taranan Dosya</div>
-    </div>
-    <div class="stat-box">
-      <div class="stat-val" style="color:#60a5fa;" id="stDocs">0</div>
-      <div class="stat-lbl">📄 Belge &amp; Metin</div>
-    </div>
-    <div class="stat-box">
-      <div class="stat-val" style="color:#c084fc;" id="stArchives">0</div>
-      <div class="stat-lbl">📦 Arşiv (ZIP/RAR/7Z)</div>
+    <div class="stat-box" style="border-color:rgba(245,158,11,0.5);">
+      <div class="stat-val" style="color:#fcd34d;" id="stProblem">0</div>
+      <div class="stat-lbl">⚠️ Açılmayan / Sorunlu</div>
     </div>
     <div class="stat-box">
       <div class="stat-val" style="color:#93c5fd;" id="stImages">0</div>
-      <div class="stat-lbl">📷 Fotoğraf</div>
+      <div class="stat-lbl">📷 Resim</div>
     </div>
     <div class="stat-box">
-      <div class="stat-val" style="color:#6ee7b7;" id="stVideos">0</div>
-      <div class="stat-lbl">🎥 Video</div>
+      <div class="stat-val" style="color:#c4b5fd;" id="stVideos">0</div>
+      <div class="stat-lbl">🎬 Video</div>
+    </div>
+    <div class="stat-box">
+      <div class="stat-val" style="color:#fcd34d;" id="stDocs">0</div>
+      <div class="stat-lbl">📄 Metin &amp; Belge</div>
+    </div>
+    <span id="stArchives" style="display:none;">0</span>
+  </div>
+
+  <!-- =================================================================== -->
+  <!-- ADIM 2: TESPİT SONRASI 3 AYRI SEÇENEK (RESİM / VİDEO / METİN)       -->
+  <!-- =================================================================== -->
+  <div id="step2ThreeOptions" class="card" style="display:none;border-color:#3b82f6;">
+    <div class="section-title" style="flex-wrap:wrap;gap:12px;">
+      <span style="display:flex;align-items:center;gap:9px;font-size:15.5px;">
+        <span class="step-badge">2</span>
+        <span>Tespit Sonrası 3 Ayrı Seçenek — Düzelt, Sırala ve Ayrı Klasöre Aktar</span>
+      </span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <button class="btn btn-success btn-sm" id="btnRunAllThree" onclick="runThreeCategory('all_three')">🚀 Üçünü Sırayla Yap (3 Ayrı Klasöre)</button>
+        <button class="btn btn-danger btn-sm" id="btnCancelThree" onclick="cancelThreeCategory()" style="display:none;">⏹ Durdur</button>
+      </div>
+    </div>
+
+    <div class="path-row" style="align-items:center;margin-bottom:14px;background:#121621;padding:10px 12px;border-radius:9px;border:1px solid var(--border);">
+      <span style="font-size:12.5px;color:var(--muted);">🖥️ Masaüstündeki Ana Klasör (İçine <code>Resimler</code>, <code>Videolar</code>, <code>Metinler_ve_Belgeler</code> ayrı ayrı açılır):</span>
+      <input type="text" id="twBaseDir" placeholder="~/Desktop/SSD_Kurtarilanlar" style="max-width:360px;" />
+      <button class="btn btn-sm" onclick="openThreeWayBaseDir()">📂 Masaüstü Klasörünü Aç</button>
+    </div>
+
+    <div class="three-col">
+      <!-- 1. SEÇENEK: RESİMLER -->
+      <div class="opt3-card img-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong style="font-size:15px;">📷 1. Seçenek: Resimler</strong>
+          <span class="pill pill-blue" id="twImgCount">0 resim</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);">
+          Hasarlı ve açılmayan resimleri düzeltir; <strong>Yer, Zaman ve Tarihe</strong> göre sıralayıp ayrı <code>Resimler/</code> klasörüne koyar.
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Sıralama Düzeni:</label>
+          <select id="twLayoutImage" class="org-select" style="width:100%;">
+            <option value="place_time_date" selected>📍 Yer → 🕒 Zaman → 📅 Tarihe Göre</option>
+            <option value="time_place_date">🕒 Zaman &amp; Tarih → 📍 Yere Göre</option>
+            <option value="date_time">📅 Tarih ve 🕒 Zamana Göre (Yıl / Ay / Gün)</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" id="btnTwImage" onclick="runThreeCategory('image')" style="justify-content:center;padding:10px;">
+          📷 Resimleri Düzelt &amp; 'Resimler' Klasörüne Sırala
+        </button>
+        <div id="twProgWrapImage" style="display:none;">
+          <div class="prog-track" style="margin:4px 0;"><div id="twFillImage" class="prog-fill"></div></div>
+          <div id="twStatImage" style="font-size:11.5px;color:var(--muted);"></div>
+        </div>
+        <button class="btn btn-sm" id="btnOpenTwImage" onclick="openThreeWaySubDir('Resimler')" style="display:none;justify-content:center;">📂 'Resimler' Klasörünü Aç</button>
+      </div>
+
+      <!-- 2. SEÇENEK: VİDEOLAR -->
+      <div class="opt3-card vid-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong style="font-size:15px;">🎬 2. Seçenek: Videolar</strong>
+          <span class="pill pill-purple" id="twVidCount">0 video</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);">
+          Açılmayan ve hasarlı videoları düzeltir (MP4); <strong>Zaman, Yer ve Tarihe</strong> göre sıralayıp ayrı <code>Videolar/</code> klasörüne koyar.
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Sıralama Düzeni:</label>
+          <select id="twLayoutVideo" class="org-select" style="width:100%;">
+            <option value="time_place_date" selected>🕒 Zaman → 📍 Yer → 📅 Tarihe Göre</option>
+            <option value="place_time_date">📍 Yer → 🕒 Zaman → 📅 Tarihe Göre</option>
+            <option value="date_time">📅 Tarih ve 🕒 Zamana Göre (Yıl / Ay / Gün)</option>
+          </select>
+        </div>
+        <button class="btn btn-purple" id="btnTwVideo" onclick="runThreeCategory('video')" style="justify-content:center;padding:10px;">
+          🎬 Videoları Düzelt &amp; 'Videolar' Klasörüne Sırala
+        </button>
+        <div id="twProgWrapVideo" style="display:none;">
+          <div class="prog-track" style="margin:4px 0;"><div id="twFillVideo" class="prog-fill"></div></div>
+          <div id="twStatVideo" style="font-size:11.5px;color:var(--muted);"></div>
+        </div>
+        <button class="btn btn-sm" id="btnOpenTwVideo" onclick="openThreeWaySubDir('Videolar')" style="display:none;justify-content:center;">📂 'Videolar' Klasörünü Aç</button>
+      </div>
+
+      <!-- 3. SEÇENEK: METİN VE BELGELER -->
+      <div class="opt3-card doc-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <strong style="font-size:15px;">📄 3. Seçenek: Metin &amp; Belge</strong>
+          <span class="pill pill-warn" id="twDocCount">0 metin/belge</span>
+        </div>
+        <div style="font-size:12px;color:var(--muted);">
+          Hasarlı/açılmayan metin, PDF ve Office belgelerini düzeltir; <strong>Yer, Zaman ve Tarihe</strong> göre ayrı <code>Metinler_ve_Belgeler/</code> klasörüne koyar.
+        </div>
+        <div>
+          <label style="font-size:11.5px;color:var(--muted);display:block;margin-bottom:4px;">Sıralama Düzeni:</label>
+          <select id="twLayoutDocument" class="org-select" style="width:100%;">
+            <option value="place_time_date" selected>📍 Yer → 🕒 Zaman → 📅 Tarihe Göre</option>
+            <option value="time_place_date">🕒 Zaman → 📍 Yer → 📅 Tarihe Göre</option>
+            <option value="topic_date">📚 Konu → 📅 Tarih ve Zamana Göre</option>
+            <option value="date_time">📅 Tarih ve 🕒 Zamana Göre (Yıl / Ay / Gün)</option>
+          </select>
+        </div>
+        <button class="btn btn-warn" id="btnTwDocument" onclick="runThreeCategory('document')" style="justify-content:center;padding:10px;font-weight:700;">
+          📄 Metinleri Düzelt &amp; 'Metinler' Klasörüne Sırala
+        </button>
+        <div id="twProgWrapDocument" style="display:none;">
+          <div class="prog-track" style="margin:4px 0;"><div id="twFillDocument" class="prog-fill"></div></div>
+          <div id="twStatDocument" style="font-size:11.5px;color:var(--muted);"></div>
+        </div>
+        <button class="btn btn-sm" id="btnOpenTwDocument" onclick="openThreeWaySubDir('Metinler_ve_Belgeler')" style="display:none;justify-content:center;">📂 'Metinler' Klasörünü Aç</button>
+      </div>
     </div>
   </div>
 
-  <!-- TEK TUŞLA BOZUKLARI AYIRT, ONAR, YER/YIL/ZAMAN + BELGE KONUSUNA GÖRE MASAÜSTÜNE KOY PANELİ -->
-  <div id="masterRescueCard" class="card" style="display:none;border:1.5px solid rgba(16,185,129,0.55);background:linear-gradient(145deg, rgba(16,185,129,0.12), rgba(59,130,246,0.09) 55%, var(--surface));">
-    <div class="section-title" style="flex-wrap:wrap;margin-bottom:8px;">
-      <span style="font-size:15.5px;">🚀 Tek Tuşla Dosyaları Düzelt, Bozmadan Ayırt ve Otomatik Masaüstüne Klasörle</span>
-      <span class="pill pill-green">Orijinal SSD'ye Dokunmaz • 6 Paralel Motor</span>
-    </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-      <span class="pill pill-warn">1️⃣ Bozukları Onar / Ağır Hasarlıları Ayırt</span>
-      <span class="pill pill-blue">2️⃣ Resim &amp; Video → Yer / Yıl / Zamana Göre Aynı Klasöre</span>
-      <span class="pill pill-purple">3️⃣ Belge &amp; Metin → İçerikten Konularına Göre Ayır</span>
-      <span class="pill pill-green">4️⃣ Hepsini Masaüstünde Tek Klasöre Otomatik Koy</span>
-    </div>
-
-    <div class="path-row" style="align-items:center;margin-bottom:10px;">
-      <div style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:230px;">
-        <label style="font-size:11.5px;color:var(--muted);">📦 Hangi Dosyalar İşlensin?</label>
-        <select id="mrScope" class="org-select">
-          <option value="all" selected>Tüm Taranan Dosyalar (Sağlamları Koru + Bozukları Onar &amp; Ayırt)</option>
-          <option value="problems">Sadece Sorunlu &amp; Hasarlı Dosyalar (Düzelt ve Ayırt)</option>
-          <option value="corrupt">Sadece Hasarlı / Bozuk Dosyalar</option>
-          <option value="media">Sadece Fotoğraf ve Videolar</option>
-          <option value="selected">Sadece Aşağıda Seçtiğim Dosyalar</option>
-        </select>
-      </div>
-
-      <div style="display:flex;flex-direction:column;gap:4px;flex:1.2;min-width:260px;">
-        <label style="font-size:11.5px;color:var(--muted);">📍+📅 Resim ve Video Sıralama / Klasör Düzeni:</label>
-        <select id="mrMediaLayout" class="org-select">
-          <option value="year_place_time" selected>📅 Yıl / 📍 Yer / 🕒 Zaman (Ay) — Örn: 2024 / Antalya / 07_Temmuz</option>
-          <option value="place_year_time">📍 Yer / 📅 Yıl / 🕒 Zaman (Ay) — Örn: Antalya / 2024 / 07_Temmuz</option>
-          <option value="year_time_place">📅 Yıl / 🕒 Ay / 📍 Tarih + Yer — Örn: 2024 / 07_Temmuz / 2024-07-15_Antalya</option>
-          <option value="date_daily">📅 Tam Tarihe Göre (Yıl / Ay / Gün) — Örn: 2024 / 07_Temmuz / 2024-07-15</option>
-          <option value="year_only">📆 Sadece Yıla Göre — Örn: 2024/</option>
-        </select>
-      </div>
-
-      <div style="display:flex;flex-direction:column;gap:4px;min-width:220px;">
-        <label style="font-size:11.5px;color:var(--muted);">🖥️ Masaüstünde Açılacak Klasör Adı:</label>
-        <input type="text" id="mrFolderName" value="SSD_Duzenlenmis_Kurtarma" style="min-width:200px;padding:7px 11px;" />
-      </div>
-    </div>
-
-    <div class="opt-grid" style="margin-bottom:12px;">
-      <label class="opt-check">
-        <input type="checkbox" id="mrRepairCorrupt" checked />
-        <span>🛠️ Bozuk/hasarlı foto, video, PDF ve ZIP/Office belgelerini otomatik onar; açılmayanları <code>Bozuk_ve_Hasarlilar</code> klasörüne ayır</span>
-      </label>
-      <label class="opt-check">
-        <input type="checkbox" id="mrConvertIncompat" checked />
-        <span>🎬 Uyumsuz formatları (AVI/MKV/WMV/RAW/HEIC/yanlış uzantı) evrensel MP4 &amp; JPG yap</span>
-      </label>
-      <label class="opt-check">
-        <input type="checkbox" id="mrSkipZeroed" checked />
-        <span>⛔ İçi tamamen sıfırlanmış (0x00 / 0 bayt — veri yok) ölü dosyaları masaüstüne kopyalama, rapora yaz (yer tasarrufu)</span>
-      </label>
-    </div>
-
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <button class="btn btn-success" id="btnStartMasterRescue" onclick="startMasterRescue()" style="padding:11px 20px;font-size:14px;">
-        🚀 Hepsini Düzelt, Konu &amp; Yer/Yıl/Zamana Göre Masaüstüne Otomatik Koy
-      </button>
-      <button class="btn btn-warn" onclick="makeAllAccessible()" style="padding:10px 15px;font-size:13px;">
-        🛠️ Sadece SSD Üzerinde Dosyaları Düzelt (İzin / Gizli / Uzantı)
-      </button>
-      <button class="btn btn-primary" id="btnOpenMasterDir" onclick="openMasterDesktopFolder()" style="display:none;padding:10px 15px;">
-        📂 Masaüstündeki Klasörü Aç
+  <!-- =================================================================== -->
+  <!-- ADIM 3: SON KONTROL (AÇILABİLİRLİK DOĞRULAMASI)                     -->
+  <!-- =================================================================== -->
+  <div id="step3FinalCheck" class="card" style="display:none;border-color:rgba(16,185,129,0.55);">
+    <div class="section-title" style="flex-wrap:wrap;gap:12px;">
+      <span style="display:flex;align-items:center;gap:9px;font-size:15.5px;">
+        <span class="step-badge" style="background:var(--success);color:#052e1e;">3</span>
+        <span>Son Kontrol — Çıkartılan Klasörlerdeki Tüm Dosyaları Doğrula</span>
+      </span>
+      <button class="btn btn-success" id="btnStartFinalCheck" onclick="startFinalCheck()" style="padding:9px 18px;font-size:13.5px;">
+        ✅ Son Kontrolü Başlat (Resim • Video • Metin Doğrula)
       </button>
     </div>
+    <div style="font-size:12.5px;color:var(--muted);">
+      Masaüstündeki <code>Resimler</code>, <code>Videolar</code> ve <code>Metinler_ve_Belgeler</code> klasörlerine aktarılan her dosyayı son kez açılabilirlik testinden geçirir; hala bozuk olan varsa <code>_Son_Kontrolde_Takilanlar</code> içine ayırıp klasörlerin <strong>%100 sağlam</strong> olduğunu onaylar.
+    </div>
 
-    <!-- Canlı İlerleme -->
-    <div id="mrProgress" class="extract-progress" style="margin:12px 0 0;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-        <strong id="mrHeadline">Hazırlanıyor...</strong>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <span class="pill pill-blue" id="mrSpeedPill">0 dosya/sn</span>
-          <button class="btn btn-danger btn-sm" id="btnCancelMasterRescue" onclick="cancelMasterRescue()">⏹ Durdur</button>
+    <div id="fcProgress" class="extract-progress" style="margin:12px 0 0;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+        <strong id="fcHeadline">Son kontrol yapılıyor...</strong>
+        <button class="btn btn-danger btn-sm" id="btnCancelFinalCheck" onclick="cancelFinalCheck()">⏹ Durdur</button>
+      </div>
+      <div class="prog-track"><div id="fcFill" class="prog-fill"></div></div>
+      <div id="fcSub" style="font-size:12px;color:var(--muted);"></div>
+    </div>
+
+    <div id="fcResultsBox" style="margin-top:12px;"></div>
+  </div>
+
+  <!-- İsteğe Bağlı Detaylı Dosya İnceleme Listesi (Katlanabilir — Ekranı Karıştırmaz) -->
+  <details id="detailsFileBrowser" style="margin-top:14px;">
+    <summary style="cursor:pointer;padding:11px 15px;background:var(--surface);border:1px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--muted);">
+      🔎 İsteğe Bağlı: Taranan Dosyaları Tek Tek Gör, Filtrele veya Önizle
+    </summary>
+    <div style="margin-top:12px;">
+      <div id="heroExtract" style="display:none;"><div id="heroTitle"></div></div>
+      <div id="verifyProgress" class="extract-progress">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <strong id="verifyHeadline">2. Defa Sıkı Kontrol çalışıyor...</strong>
+          <button class="btn btn-danger btn-sm" id="btnCancelVerify" onclick="cancelVerify()">⏹ Durdur</button>
+        </div>
+        <div class="prog-track"><div id="verifyFill" class="prog-fill"></div></div>
+        <div id="verifySub" style="font-size:12px;color:var(--muted);"></div>
+      </div>
+
+      <div id="resultsSection" style="display:none;">
+        <div class="toolbar">
+          <div class="tabs" id="filterTabs">
+            <button class="tab active" data-filter="problem" onclick="setFilter('problem')">⚠️ Sorunlular</button>
+            <button class="tab" data-filter="corrupt" onclick="setFilter('corrupt')">💥 Hasarlılar</button>
+            <button class="tab" data-filter="image" onclick="setFilter('image')">📷 Resimler</button>
+            <button class="tab" data-filter="video" onclick="setFilter('video')">🎬 Videolar</button>
+            <button class="tab" data-filter="document" onclick="setFilter('document')">📄 Metinler</button>
+            <button class="tab" data-filter="all" onclick="setFilter('all')">Tümü</button>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <select id="sortSelect" class="org-select" onchange="loadItems(true)">
+              <option value="default">↕️ Sırala: Tarama Sırası</option>
+              <option value="date_desc">📅 Tarihe Göre (Yeni → Eski)</option>
+              <option value="date_asc">📅 Tarihe Göre (Eski → Yeni)</option>
+              <option value="year_desc">🗓️ Yıla Göre</option>
+              <option value="place_asc">📍 Yere Göre</option>
+              <option value="problem_first">💥 Önce Hasarlılar</option>
+              <option value="size_desc">📦 Boyuta Göre</option>
+            </select>
+            <input type="text" id="searchInput" placeholder="Dosya, yer veya tarih ara..." style="max-width:240px;" oninput="debounceLoadItems()" />
+          </div>
+        </div>
+
+        <div class="bulk-bar">
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <button class="btn btn-sm" onclick="toggleSelectVisible()">☑️ Ekrandakileri Seç / Bırak</button>
+            <span id="selectedInfo" style="font-size:12.5px;color:var(--muted);">0 dosya seçili</span>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button class="btn btn-success btn-sm" id="btnAccessSelected" onclick="makeSelectedAccessible()" disabled>🔓 Seçilenleri SSD Üzerinde Görünür Yap</button>
+          </div>
+        </div>
+
+        <div id="gallery" class="gallery"></div>
+
+        <div style="text-align:center;margin-top:20px;">
+          <button class="btn" id="btnLoadMore" onclick="loadMore()" style="display:none;">Daha Fazla Göster</button>
         </div>
       </div>
-      <div class="prog-track"><div id="mrFill" class="prog-fill"></div></div>
-      <div id="mrSub" style="font-size:12px;color:var(--muted);"></div>
-      <div id="mrTopicsBox" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
     </div>
-  </div>
-
-  <!-- 2. Defa Sıkı Kontrol ve Erişilebilirlik Ana Paneli -->
-  <div id="heroExtract" class="hero-extract">
-    <div>
-      <div id="heroTitle" style="font-size:16px;font-weight:700;">Tarama tamamlandı — 2. Defa Sıkı Kontrol &amp; Erişilebilirlik Hazır</div>
-      <div style="font-size:12.5px;color:var(--muted);margin-top:3px;">
-        Aktarıma geçmeden önce şüpheli/hasarlı dosyaları <strong>2. defa sıkı testten</strong> (ZIP/DOCX CRC-32, PDF yapı, tam okuma, video/fotoğraf decode) geçirin ve tüm belge, fotoğraf ve arşivleri tek tıkla <strong>erişilebilir &amp; kayıt edilebilir</strong> yapın.
-      </div>
-    </div>
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-      <button class="btn btn-purple" onclick="switchView('organize'); startSmartAnalyze();" style="padding:10px 16px;font-size:13.5px;">
-        🧠 Akıllı Analiz Et (Benzer Foto/Video, Bulanık, Düzelt &amp; Arşivle) →
-      </button>
-      <button class="btn btn-primary" onclick="startStrictVerify('problems')" style="padding:10px 15px;font-size:13.5px;">
-        🔬 2. Defa Sıkı Kontrol (Sorunlular)
-      </button>
-      <button class="btn" onclick="startStrictVerify('all')" style="padding:10px 14px;font-size:13px;">
-        🔬 Tümünü 2. Defa Sıkı Kontrol Et
-      </button>
-      <button class="btn btn-success" onclick="makeAllAccessible()" style="padding:10px 16px;font-size:13.5px;">
-        🔓 Tümünü Erişilebilir &amp; Yazılabilir Yap
-      </button>
-    </div>
-  </div>
-
-  <!-- 2. Defa Sıkı Kontrol Canlı İlerleme Çubuğu -->
-  <div id="verifyProgress" class="extract-progress">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
-      <strong id="verifyHeadline">2. Defa Sıkı Kontrol çalışıyor...</strong>
-      <button class="btn btn-danger btn-sm" id="btnCancelVerify" onclick="cancelVerify()">⏹ Durdur</button>
-    </div>
-    <div class="prog-track"><div id="verifyFill" class="prog-fill"></div></div>
-    <div id="verifySub" style="font-size:12px;color:var(--muted);"></div>
-  </div>
-
-  <!-- Filtreler ve Toplu İşlemler -->
-  <div id="resultsSection" style="display:none;">
-    <div class="toolbar">
-      <div class="tabs" id="filterTabs">
-        <button class="tab active" data-filter="problem" onclick="setFilter('problem')">⚠️ Sorunlular</button>
-        <button class="tab" data-filter="corrupt" onclick="setFilter('corrupt')">💥 Hasarlı / Bozuklar</button>
-        <button class="tab" data-filter="hidden" onclick="setFilter('hidden')">🔒 Gizli / İzin Sorunlu</button>
-        <button class="tab" data-filter="document" onclick="setFilter('document')">📄 Belgeler &amp; Metinler</button>
-        <button class="tab" data-filter="archive" onclick="setFilter('archive')">📦 Arşivler</button>
-        <button class="tab" data-filter="image" onclick="setFilter('image')">📷 Fotoğraflar</button>
-        <button class="tab" data-filter="video" onclick="setFilter('video')">🎥 Videolar</button>
-        <button class="tab" data-filter="other" onclick="setFilter('other')">📁 Diğer</button>
-        <button class="tab" data-filter="all" onclick="setFilter('all')">Tümü</button>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <select id="sortSelect" class="org-select" onchange="loadItems(true)" title="Dosyaları ekranda sırala">
-          <option value="default">↕️ Sırala: Tarama Sırası</option>
-          <option value="date_desc">📅 Tarihe Göre (Yeni → Eski)</option>
-          <option value="date_asc">📅 Tarihe Göre (Eski → Yeni)</option>
-          <option value="year_desc">🗓️ Yıla Göre (Yeni → Eski)</option>
-          <option value="place_asc">📍 Yere / Konuma Göre (A → Z)</option>
-          <option value="problem_first">💥 Önce Hasarlı &amp; Sorunlular</option>
-          <option value="size_desc">📦 Boyuta Göre (Büyük → Küçük)</option>
-          <option value="name_asc">🔤 İsme Göre (A → Z)</option>
-        </select>
-        <input type="text" id="searchInput" placeholder="Dosya, yer (Antalya) veya tarih (2024) ara..." style="max-width:260px;" oninput="debounceLoadItems()" />
-      </div>
-    </div>
-
-    <div class="bulk-bar">
-      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-        <button class="btn btn-sm" onclick="toggleSelectVisible()">☑️ Ekrandakileri Seç / Bırak</button>
-        <span id="selectedInfo" style="font-size:12.5px;color:var(--muted);">0 dosya seçili</span>
-      </div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-        <button class="btn btn-success btn-sm" id="btnAccessSelected" onclick="makeSelectedAccessible()" disabled>🔓 Seçilenleri Erişilebilir &amp; Yazılabilir Yap</button>
-      </div>
-    </div>
-
-    <div id="gallery" class="gallery"></div>
-
-    <div style="text-align:center;margin-top:20px;">
-      <button class="btn" id="btnLoadMore" onclick="loadMore()" style="display:none;">Daha Fazla Göster</button>
-    </div>
-  </div>
+  </details>
 </div><!-- /viewScan -->
 
 <!-- ===================================================================== -->
@@ -1620,6 +1677,10 @@
     if (compInp && !compInp.value && appTools.default_compress_dir) {
       compInp.value = appTools.default_compress_dir;
     }
+    const twInp = document.getElementById("twBaseDir");
+    if (twInp && !twInp.value && appTools.default_rescue_dir) {
+      twInp.value = appTools.default_rescue_dir;
+    }
 
     const toolsPill = document.getElementById("toolsStatus");
     const toolsNote = document.getElementById("toolsNote");
@@ -1977,9 +2038,17 @@
       : `Hasarlı: ${st.corrupt_count || 0} • Gizli/İzin: ${st.hidden_count || 0} • Belge: ${st.doc_count || 0} • Arşiv: ${st.archive_count || 0} • Foto/Video: ${(st.image_count || 0) + (st.video_count || 0)}`;
 
     const hero = document.getElementById("heroExtract");
-    const mrCard = document.getElementById("masterRescueCard");
-    if (st.total_media > 0 && mrCard) {
-      mrCard.style.display = "block";
+    const step2 = document.getElementById("step2ThreeOptions");
+    const step3 = document.getElementById("step3FinalCheck");
+    if (st.total_media > 0) {
+      if (step2) step2.style.display = "block";
+      if (step3) step3.style.display = "block";
+      const ic = document.getElementById("twImgCount");
+      const vc = document.getElementById("twVidCount");
+      const dc = document.getElementById("twDocCount");
+      if (ic) ic.textContent = `${st.image_count || 0} resim (${st.image_problem_count || 0} sorunlu)`;
+      if (vc) vc.textContent = `${st.video_count || 0} video (${st.video_problem_count || 0} sorunlu)`;
+      if (dc) dc.textContent = `${st.doc_count || 0} metin (${st.doc_problem_count || 0} sorunlu)`;
     }
     const orgCard = document.getElementById("organizerCard");
     if (!st.scanning && st.total_media > 0) {
@@ -3521,8 +3590,177 @@
     }
   }
 
-  // Yeni SSD takıldığında otomatik algıla (her 3 saniyede bir hafif kontrol)
+  // =========================================================================
+  // ADIM 2 (3 AYRI SEÇENEK: RESİM / VİDEO / METİN) & ADIM 3 (SON KONTROL)
+  // =========================================================================
+  let isAnyJobBusy = false;
+  let twTimer = null;
+  let fcTimer = null;
+
+  function toggleAdvancedNav() {
+    const nav = document.getElementById("advWorkspaceNav");
+    if (!nav) return;
+    const open = nav.style.display === "none";
+    nav.style.display = open ? "flex" : "none";
+    if (!open) switchView("scan");
+  }
+
+  async function runThreeCategory(category) {
+    const base_dir = (document.getElementById("twBaseDir")?.value || "").trim();
+    const layouts = {
+      image: document.getElementById("twLayoutImage").value,
+      video: document.getElementById("twLayoutVideo").value,
+      document: document.getElementById("twLayoutDocument").value,
+    };
+    const res = await api("/api/threeway/start", {
+      method: "POST",
+      body: JSON.stringify({ category, base_dir, layouts, prefix_time: true, skip_zeroed: true }),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "İşlem başlatılamadı"));
+      return;
+    }
+    isAnyJobBusy = true;
+    document.getElementById("btnCancelThree").style.display = "inline-flex";
+    showToast("🚀 " + res.message);
+    clearInterval(twTimer);
+    twTimer = setInterval(pollThreeCategory, 500);
+    pollThreeCategory();
+  }
+
+  async function cancelThreeCategory() {
+    await api("/api/threeway/cancel", { method: "POST", body: "{}" });
+    showToast("İşlem durduruluyor...");
+  }
+
+  async function pollThreeCategory() {
+    const st = await api("/api/threeway/status");
+    const cats = st.categories || {};
+    const uiMap = [
+      ["image", "Image", "btnTwImage", "📷 Resimleri Düzelt & 'Resimler' Klasörüne Sırala"],
+      ["video", "Video", "btnTwVideo", "🎬 Videoları Düzelt & 'Videolar' Klasörüne Sırala"],
+      ["document", "Document", "btnTwDocument", "📄 Metinleri Düzelt & 'Metinler' Klasörüne Sırala"],
+    ];
+
+    uiMap.forEach(([key, cap, btnId, defLbl]) => {
+      const c = cats[key];
+      const btn = document.getElementById(btnId);
+      const wrap = document.getElementById("twProgWrap" + cap);
+      const fill = document.getElementById("twFill" + cap);
+      const stat = document.getElementById("twStat" + cap);
+      const openBtn = document.getElementById("btnOpenTw" + cap);
+      if (!c || !wrap) return;
+
+      btn.disabled = st.running;
+      if (c.state === "idle") return;
+
+      wrap.style.display = "block";
+      const pct = c.total > 0 ? Math.round((c.done / c.total) * 100) : 0;
+      fill.style.width = pct + "%";
+
+      if (c.state === "running") {
+        stat.innerHTML = `⏳ <strong>${c.done}/${c.total}</strong> (%${pct} • ${c.files_per_sec || 0} dosya/sn)<br/>✅ Sağlam: ${c.healthy} • 🛠️ Düzeltilen: ${c.repaired} • 💥 Bozuk Ayrılan: ${c.unrecoverable + c.zeroed_skipped}`;
+      } else if (c.state === "queued") {
+        stat.textContent = `Sırada bekliyor (${c.total} dosya)...`;
+      } else if (c.state === "done") {
+        stat.innerHTML = `✅ <strong>Tamamlandı (${c.done}/${c.total})</strong> — Sağlam: <strong>${c.healthy}</strong> • Düzeltilen: <strong>${c.repaired}</strong> • Açılmayan Ayrılan: <strong>${c.unrecoverable + c.zeroed_skipped}</strong>`;
+        openBtn.style.display = "inline-flex";
+      }
+      btn.textContent = defLbl;
+    });
+
+    document.getElementById("btnRunAllThree").disabled = st.running;
+    if (!st.running) {
+      isAnyJobBusy = false;
+      clearInterval(twTimer);
+      document.getElementById("btnCancelThree").style.display = "none";
+      showToast("✅ Düzeltme ve ayrı klasöre sıralama tamamlandı! Şimdi 3. Adımdan 'Son Kontrol' yapabilirsiniz.", 7000);
+    }
+  }
+
+  async function openThreeWayBaseDir() {
+    const base = (document.getElementById("twBaseDir")?.value || "").trim();
+    await api("/api/open", { method: "POST", body: JSON.stringify({ mode: "dir", path: base || undefined }) });
+  }
+
+  async function openThreeWaySubDir(sub) {
+    const base = (document.getElementById("twBaseDir")?.value || appTools.default_rescue_dir || "").trim();
+    if (!base) return;
+    const sep = base.includes("\\") ? "\\" : "/";
+    await api("/api/open", { method: "POST", body: JSON.stringify({ mode: "dir", path: base.replace(/[\\/]+$/, "") + sep + sub }) });
+  }
+
+  async function startFinalCheck() {
+    const base_dir = (document.getElementById("twBaseDir")?.value || "").trim();
+    const res = await api("/api/final-check/start", {
+      method: "POST",
+      body: JSON.stringify({ base_dir }),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "Son kontrol başlatılamadı"));
+      return;
+    }
+    isAnyJobBusy = true;
+    document.getElementById("btnStartFinalCheck").disabled = true;
+    document.getElementById("fcProgress").classList.add("active");
+    document.getElementById("btnCancelFinalCheck").style.display = "inline-flex";
+    document.getElementById("fcResultsBox").innerHTML = "";
+    clearInterval(fcTimer);
+    fcTimer = setInterval(pollFinalCheck, 400);
+    pollFinalCheck();
+  }
+
+  async function cancelFinalCheck() {
+    await api("/api/final-check/cancel", { method: "POST", body: "{}" });
+    showToast("Son kontrol durduruluyor...");
+  }
+
+  async function pollFinalCheck() {
+    const st = await api("/api/final-check/status");
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById("fcFill").style.width = pct + "%";
+
+    if (st.running) {
+      document.getElementById("fcHeadline").textContent = `🔍 Son Kontrol Yapılıyor... ${st.done} / ${st.total} (%${pct})`;
+      document.getElementById("fcSub").textContent = `Doğrulanıyor: ${st.current_file}`;
+      return;
+    }
+
+    isAnyJobBusy = false;
+    clearInterval(fcTimer);
+    document.getElementById("btnStartFinalCheck").disabled = false;
+    document.getElementById("btnCancelFinalCheck").style.display = "none";
+
+    const r = st.results;
+    if (!r) return;
+    document.getElementById("fcHeadline").textContent = r.all_clean
+      ? `✅ SON KONTROL GEÇTİ! (${r.total_passed} / ${r.total_checked} dosyanın tamamı %100 sağlam ve açılabilir!)`
+      : `✅ Son Kontrol Tamamlandı: ${r.total_passed} sağlam doğrulandı, ${r.total_quarantined} açılmayan dosya ayrı klasöre karantinaya alındı.`;
+    document.getElementById("fcSub").textContent = `Rapor kaydedildi: ${st.base_dir}/SON_KONTROL_RAPORU.txt`;
+
+    const cats = r.categories || {};
+    const cardsHtml = ["image", "video", "document"].map(k => {
+      const c = cats[k];
+      if (!c) return "";
+      const icon = k === "image" ? "📷" : (k === "video" ? "🎬" : "📄");
+      return `
+        <div class="org-kpi" style="border-color:rgba(16,185,129,0.5);">
+          <div class="k-val" style="color:#6ee7b7;font-size:18px;">${icon} ${c.passed} / ${c.checked} Sağlam ✅</div>
+          <div class="k-lbl"><strong>${escapeHtml(c.label)}</strong> klasörü doğrulandı${c.quarantined ? ` (${c.quarantined} bozuk ayrıldı)` : " — %100 Açılabilir"}</div>
+        </div>
+      `;
+    }).join("");
+
+    document.getElementById("fcResultsBox").innerHTML = `
+      <div class="org-kpis">${cardsHtml}</div>
+      <button class="btn btn-primary btn-sm" onclick="openThreeWayBaseDir()">📂 Doğrulanmış Masaüstü Klasörünü Aç</button>
+    `;
+    showToast("✅ Son Kontrol tamamlandı! Klasörleriniz %100 doğrulandı.", 7000);
+  }
+
+  // Yeni SSD takıldığında otomatik algıla (tarama veya aktarım varken SSD'yi meşgul etmez!)
   async function watchNewDisks() {
+    if (isAnyJobBusy || document.getElementById("btnScan")?.disabled) return;
     try {
       const data = await api("/api/disks");
       const disks = data.disks || [];
@@ -3541,10 +3779,10 @@
     } catch (_) {}
   }
 
-  // Başlangıçta diskleri yükle ve yeni SSD'leri izle
+  // Başlangıçta diskleri yükle ve yeni SSD'leri 10 sn aralıkla hafif izle
   loadDisks().then(() => {
     watchNewDisks();
-    setInterval(watchNewDisks, 3000);
+    setInterval(watchNewDisks, 10000);
   });
 </script>
 </body>
