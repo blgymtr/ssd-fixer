@@ -10,17 +10,41 @@ Gelişmiş SSD & Medya Araç Seti (toolkit.py):
 Tamamen Python 3 standart kütüphanesiyle çalışır.
 """
 
-from collections import defaultdict
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime
 import hashlib
 import json
 import os
 import platform
 import plistlib
+import re
 import shutil
+import stat
 import subprocess
+import tempfile
 import threading
 import time
+import zipfile
+import zlib
 from pathlib import Path
+
+from organizer import (
+    HAS_PIL,
+    MONTH_NAMES_TR,
+    _extract_meaningful_folder_hint,
+    _fix_file_permissions_inplace,
+    _read_heic_exif_fast,
+    _read_jpeg_meta,
+    _read_mp4_mov_meta_fast,
+    lookup_offline_place,
+    parse_filename_datetime,
+    sanitize_folder_name,
+)
+
+if HAS_PIL:
+    from PIL import Image as _PILImg, ImageFile as _PILImgFile, ImageOps as _PILImgOps
+    _PILImgFile.LOAD_TRUNCATED_IMAGES = True
 
 IS_MAC = platform.system() == "Darwin"
 IS_WIN = platform.system() == "Windows"
@@ -1025,3 +1049,949 @@ def export_to_apple_photos(archive_dir_str: str):
         if imported_albums > 0
         else f"Aktarım başarısız: {errors[0] if errors else 'Bilinmeyen hata'}",
     }
+
+
+# =============================================================================
+# 6. BELGE VE METİNLERİ KONULARINA GÖRE OTOMATİK SINIFLANDIRICI (%100 ÇEVRİMDIŞI)
+# =============================================================================
+
+_TR_ASCII_MAP = str.maketrans({
+    "ç": "c", "Ç": "c", "ğ": "g", "Ğ": "g", "ı": "i", "I": "i", "İ": "i",
+    "ö": "o", "Ö": "o", "ş": "s", "Ş": "s", "ü": "u", "Ü": "u",
+})
+
+DOCUMENT_TOPICS = [
+    ("01_Finans_Fatura_ve_Banka", [
+        "fatura", "efatura", "earsiv", "dekont", "makbuz", "banka", "iban",
+        "ekstre", "hesap ozeti", "kredi", "vergi", "kdv", "muhasebe", "maas",
+        "bordro", "odeme", "tahsilat", "butce", "bilanco", "fiyat teklifi",
+        "teklif", "cari", "irsaliye", "pos", "havale", "eft", "yatirim",
+        "borsa", "hisse", "kripto", "doviz", "altin", "invoice", "receipt",
+        "payment", "statement", "tax", "budget", "payroll", "finance", "accounting",
+    ]),
+    ("02_Resmi_Kimlik_ve_Hukuk", [
+        "sozlesme", "kontrat", "protokol", "vekalet", "dilekce", "mahkeme",
+        "dava", "icra", "noter", "tapu", "ruhsat", "kimlik", "pasaport",
+        "ehliyet", "ikametgah", "adli sicil", "sabika", "nufus", "edevlet",
+        "sgk", "sigorta", "police", "tutanak", "yonetmelik", "mevzuat",
+        "kanun", "kvkk", "gizlilik", "taahhutname", "feragat", "contract",
+        "agreement", "legal", "nda", "passport", "license", "policy", "court",
+    ]),
+    ("03_Is_Kariyer_ve_Projeler", [
+        "ozgecmis", "cv", "resume", "basvuru", "mulakat", "is teklifi",
+        "referans", "toplanti", "sunum", "rapor", "proje", "gorev", "musteri",
+        "operasyon", "strateji", "insan kaynaklari", "personel", "performans",
+        "is plani", "analiz", "brief", "kampanya", "pazarlama", "satis",
+        "meeting", "presentation", "proposal", "report", "career", "roadmap",
+    ]),
+    ("04_Egitim_Okul_ve_Akademik", [
+        "ders", "sinav", "vize", "final", "odev", "tez", "makale", "arastirma",
+        "universite", "fakulte", "ogrenci", "diploma", "transkript", "sertifika",
+        "kurs", "egitim", "kitap", "literatur", "akademik", "sempozyum", "bildiri",
+        "soru", "cevap", "konu anlatimi", "lecture", "exam", "thesis", "paper",
+        "homework", "syllabus", "course", "certificate", "study",
+    ]),
+    ("05_Saglik_Spor_ve_Beslenme", [
+        "hastane", "doktor", "recete", "tahlil", "laboratuvar", "epikriz",
+        "rontgen", "ilac", "tedavi", "muayene", "asi", "saglik", "klinik",
+        "ameliyat", "dis", "goz", "diyet", "beslenme", "makro", "kalori",
+        "antrenman", "egzersiz", "fitness", "spor", "program", "medical",
+        "prescription", "health", "clinic", "workout", "nutrition",
+    ]),
+    ("06_Seyahat_Tatil_ve_Bilet", [
+        "ucak", "ucus", "bilet", "boarding", "pnr", "otel", "rezervasyon",
+        "konaklama", "vize", "seyahat", "tatil", "gezi", "arac kiralama",
+        "havalimani", "pasaport", "tur", "rota", "check-in", "checkin",
+        "itinerary", "flight", "hotel", "booking", "reservation", "ticket",
+    ]),
+    ("07_Yazilim_Kod_ve_Teknik", [
+        "yazilim", "kaynak kod", "api", "sunucu", "veritabani", "sql", "python",
+        "javascript", "typescript", "docker", "linux", "macos", "windows",
+        "git", "github", "konfigurasyon", "config", "log", "sistem", "siber",
+        "guvenlik", "algoritma", "mimari", "dokumantasyon", "readme", "changelog",
+        "json", "yaml", "terminal", "komut", "script", "server", "database", "deploy",
+    ]),
+    ("08_Ev_Emlak_ve_Arac", [
+        "kira", "konut", "daire", "aidat", "elektrik", "dogalgaz", "internet",
+        "abonelik", "tadilat", "emlak", "apartman", "site yonetimi", "arac",
+        "otomobil", "servis", "bakim", "tuvturk", "kasko", "tramer", "plaka",
+    ]),
+    ("09_Alisveris_Siparis_ve_Garanti", [
+        "siparis", "kargo", "teslimat", "garanti", "kullanim kilavuzu",
+        "iade", "urun", "magaza", "katalog", "sepet", "indirim", "kupon",
+        "amazon", "trendyol", "hepsiburada", "etsy", "order", "warranty",
+        "manual", "shipping",
+    ]),
+    ("10_Kisisel_Notlar_ve_Listeler", [
+        "notlar", "gunluk", "fikir", "yapilacak", "todo", "hedef", "plan",
+        "liste", "alisveris listesi", "tarif", "yemek", "taslak", "hatirlatma",
+        "ozet", "anis", "notes", "journal", "diary", "checklist", "ideas",
+    ]),
+]
+
+SPREADSHEET_EXTS = {".csv", ".tsv", ".xls", ".xlsx", ".ods", ".numbers"}
+ZIP_OFFICE_EXTS = {".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub"}
+
+
+def _norm_tr_text(s: str) -> str:
+    if not s:
+        return ""
+    s = s.translate(_TR_ASCII_MAP).lower()
+    s = re.sub(r"[^a-z0-9\s\-_]+", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def extract_document_text_sample(file_path: Path, ext: str, max_chars: int = 12000) -> str:
+    """
+    Saf Python ile PDF, DOCX/XLSX/PPTX/ODT/EPUB, TXT/MD/CSV/HTML/JSON/RTF ve eski DOC/XLS
+    dosyalarının içinden hızlıca (1-3 ms, sıfır ek paket!) örnek metin çıkarır.
+    """
+    try:
+        sz = file_path.stat().st_size
+    except OSError:
+        return ""
+    if sz <= 0:
+        return ""
+
+    # 1) Düz metin ailesi
+    if ext in (".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".yml", ".yaml", ".log", ".rtf", ".ics"):
+        try:
+            with open(file_path, "rb") as f:
+                raw = f.read(49152)
+            txt = ""
+            for enc in ("utf-8", "cp1254", "latin-1"):
+                try:
+                    txt = raw.decode(enc)
+                    break
+                except UnicodeDecodeError:
+                    continue
+            if ext in (".html", ".htm", ".xml"):
+                txt = re.sub(r"<[^>]+>", " ", txt)
+            elif ext == ".rtf":
+                txt = re.sub(r"\\[a-zA-Z]+\d*\s?", " ", txt)
+            return txt[:max_chars]
+        except OSError:
+            return ""
+
+    # 2) ZIP tabanlı Office / e-kitap belgeleri (.docx, .xlsx, .pptx, .odt, .epub)
+    if ext in ZIP_OFFICE_EXTS and sz < 80 * 1024 * 1024:
+        chunks = []
+        try:
+            with zipfile.ZipFile(file_path, "r") as zf:
+                names = zf.namelist()
+                targets = []
+                for cand in ("word/document.xml", "content.xml", "xl/sharedStrings.xml", "xl/workbook.xml", "ppt/slides/slide1.xml", "ppt/slides/slide2.xml"):
+                    if cand in names:
+                        targets.append(cand)
+                if not targets:
+                    targets = [n for n in names if n.endswith((".xml", ".xhtml", ".html"))][:3]
+                for tname in targets[:4]:
+                    with zf.open(tname) as zf_in:
+                        xml_bytes = zf_in.read(65536)
+                    xml_txt = xml_bytes.decode("utf-8", errors="ignore")
+                    chunks.append(re.sub(r"<[^>]+>", " ", xml_txt))
+            return " ".join(chunks)[:max_chars]
+        except Exception:
+            return ""
+
+    # 3) PDF (başlıklar + sıkıştırılmamış metinler + ilk 4 FlateDecode akışı — saf Python zlib!)
+    if ext == ".pdf":
+        try:
+            with open(file_path, "rb") as f:
+                raw = f.read(131072)
+            parts = []
+            # Parantez içi PDF metin literalleri
+            for m in re.finditer(rb"\(([^()\\]{3,120})\)", raw):
+                parts.append(m.group(1).decode("latin-1", errors="ignore"))
+            # İlk birkaç FlateDecode stream bloğunu güvenli sınırla aç
+            stream_count = 0
+            for m in re.finditer(rb"stream\r?\n", raw):
+                if stream_count >= 5:
+                    break
+                start = m.end()
+                end = raw.find(b"endstream", start)
+                if end == -1 or (end - start) > 65536:
+                    continue
+                comp = raw[start:end].strip(b"\r\n")
+                try:
+                    decomp = zlib.decompressobj().decompress(comp, 65536)
+                    for pm in re.finditer(rb"\(([^()]{2,120})\)", decomp):
+                        parts.append(pm.group(1).decode("cp1254", errors="ignore"))
+                    stream_count += 1
+                except Exception:
+                    continue
+            return " ".join(parts)[:max_chars]
+        except OSError:
+            return ""
+
+    # 4) Klasik ikili Office (.doc, .xls, .ppt, .pages)
+    try:
+        with open(file_path, "rb") as f:
+            raw = f.read(98304)
+        ascii_words = [m.group(0).decode("cp1254", errors="ignore") for m in re.finditer(rb"[A-Za-z0-9\xc0-\xff ]{4,80}", raw[:49152])]
+        utf16_txt = raw.decode("utf-16le", errors="ignore")
+        utf16_words = re.findall(r"[A-Za-zÇĞİÖŞÜçğıöşü0-9 ]{4,60}", utf16_txt)
+        return (" ".join(ascii_words[:120]) + " " + " ".join(utf16_words[:120]))[:max_chars]
+    except Exception:
+        return ""
+
+
+def classify_document_topic(file_path: Path, ext: str, rel_path: str = "") -> str:
+    """Belge veya metin dosyasının adını, klasörünü ve içeriğini analiz ederek konu klasörünü döndürür."""
+    name_norm = _norm_tr_text(f"{file_path.stem} {Path(rel_path).parent.name}")
+    body_raw = extract_document_text_sample(file_path, ext)
+    body_norm = _norm_tr_text(body_raw)
+
+    best_topic = ""
+    best_score = 0
+
+    for topic_folder, keywords in DOCUMENT_TOPICS:
+        score = 0
+        for kw in keywords:
+            # Kelime sınırı veya alt-kelime kontrolü (Türkçe ekler için kelime başı eşleşmesi!)
+            pat = r"(?:^|\s|[_-])" + re.escape(kw)
+            if re.search(pat, name_norm):
+                score += 5
+            if body_norm and re.search(pat, body_norm):
+                score += 2
+        if score > best_score:
+            best_score = score
+            best_topic = topic_folder
+
+    min_threshold = 4 if ext in SPREADSHEET_EXTS else 2
+    if best_score >= min_threshold and best_topic:
+        return best_topic
+    if ext in SPREADSHEET_EXTS:
+        return "11_Tablo_Veri_ve_Listeler"
+    return "12_Diger_Belgeler"
+
+
+# =============================================================================
+# 7. BOZUK DOSYALARI ZARAR VERMEDEN ONARMA & AYIRTMA MOTORU
+# =============================================================================
+
+def _is_entirely_zeroed(file_path: Path, size: int) -> bool:
+    """Dosyanın başı, ortası ve sonunun tamamen 0x00 bayt olup olmadığını hızlıca doğrular."""
+    if size <= 0:
+        return True
+    try:
+        with open(file_path, "rb") as f:
+            c1 = f.read(min(16384, size))
+            if c1 != b"\x00" * len(c1):
+                return False
+            if size > 32768:
+                f.seek(size // 2)
+                c2 = f.read(16384)
+                if c2 != b"\x00" * len(c2):
+                    return False
+                f.seek(max(0, size - 16384))
+                c3 = f.read(16384)
+                if c3 != b"\x00" * len(c3):
+                    return False
+        return True
+    except OSError:
+        return False
+
+
+def _try_carve_embedded_header(src: Path, target_sig: bytes, max_scan: int = 262144):
+    """Başında bozuk çöp baytlar olan JPEG/PNG/PDF dosyasında gerçek imza ofsetini bulur."""
+    try:
+        with open(src, "rb") as f:
+            buf = f.read(max_scan)
+        idx = buf.find(target_sig)
+        if idx > 0:
+            return idx
+    except OSError:
+        pass
+    return -1
+
+
+def _salvage_corrupt_image(src: Path, dst_stem_path: Path) -> tuple:
+    """
+    Hasarlı veya uyumsuz fotoğrafı 4 aşamalı motorla (Başlık kazıma -> macOS sips ->
+    Pillow LOAD_TRUNCATED -> ffmpeg ignore_err) kurtarıp temiz .jpg olarak yazar.
+    Döndürür: (final_path, ok_bool)
+    """
+    out_jpg = dst_stem_path.with_suffix(".jpg")
+    tmp_carved = None
+
+    try:
+        work_src = src
+        # Aşama 1: Başta bozuk baytlar varsa gerçek JPEG/PNG imzasını kazı
+        jpg_off = _try_carve_embedded_header(src, b"\xff\xd8\xff")
+        png_off = _try_carve_embedded_header(src, b"\x89PNG\r\n\x1a\n") if jpg_off < 0 else -1
+        carve_off = jpg_off if jpg_off > 0 else png_off
+        if carve_off > 0:
+            tmp_carved = out_jpg.parent / f".tmp_carve_{os.getpid()}_{threading.get_ident()}.bin"
+            with open(src, "rb") as fin, open(tmp_carved, "wb") as fout:
+                fin.seek(carve_off)
+                shutil.copyfileobj(fin, fout)
+            work_src = tmp_carved
+
+        # Aşama 2: macOS yerleşik sips
+        if shutil.which("sips"):
+            rc, _, _ = _run_cmd(
+                ["sips", "-s", "format", "jpeg", "-s", "formatOptions", "92", str(work_src), "--out", str(out_jpg)],
+                timeout=25,
+            )
+            if rc == 0 and out_jpg.exists() and out_jpg.stat().st_size > 256:
+                return out_jpg, True
+
+        # Aşama 3: Pillow (kesik/yarım JPEG'leri LOAD_TRUNCATED_IMAGES=True ile kurtarır!)
+        if HAS_PIL:
+            try:
+                with _PILImg.open(work_src) as im:
+                    im = _PILImgOps.exif_transpose(im).convert("RGB")
+                    im.save(out_jpg, format="JPEG", quality=92)
+                if out_jpg.exists() and out_jpg.stat().st_size > 256:
+                    return out_jpg, True
+            except Exception:
+                pass
+
+        # Aşama 4: ffmpeg hata-toleranslı kurtarma
+        if shutil.which("ffmpeg"):
+            rc, _, _ = _run_cmd(
+                ["ffmpeg", "-y", "-v", "error", "-err_detect", "ignore_err", "-i", str(work_src), "-frames:v", "1", "-q:v", "2", str(out_jpg)],
+                timeout=25,
+            )
+            if rc == 0 and out_jpg.exists() and out_jpg.stat().st_size > 256:
+                return out_jpg, True
+    finally:
+        if tmp_carved and tmp_carved.exists():
+            try:
+                tmp_carved.unlink()
+            except OSError:
+                pass
+
+    if out_jpg.exists():
+        try:
+            out_jpg.unlink()
+        except OSError:
+            pass
+    return None, False
+
+
+def _salvage_corrupt_video(src: Path, dst_stem_path: Path, use_vt: bool, sem: threading.Semaphore) -> tuple:
+    """
+    Hasarlı veya uyumsuz videoyu önce 0.5 sn'lik kayıpsız konteyner onarımıyla (-c copy),
+    olmazsa Apple Silicon GPU / libx264 hata-toleranslı yeniden kodlamayla .mp4 olarak kurtarır.
+    """
+    if not shutil.which("ffmpeg"):
+        return None, False
+    out_mp4 = dst_stem_path.with_suffix(".mp4")
+    repair_flags = ["-err_detect", "ignore_err", "-fflags", "+genpts+igndts+discardcorrupt"]
+
+    with sem:
+        # Aşama 1: Hızlı konteyner / moov indeks onarımı (yeniden kodlamasız)
+        if src.suffix.lower() in (".mp4", ".mov", ".m4v", ".mkv", ".ts", ".mts", ".m2ts"):
+            rc, _, _ = _run_cmd(
+                [
+                    "ffmpeg", "-y", "-v", "error", *repair_flags, "-i", str(src),
+                    "-c:v", "copy", "-c:a", "aac", "-movflags", "+faststart", str(out_mp4),
+                ],
+                timeout=120,
+            )
+            if rc == 0 and out_mp4.exists() and out_mp4.stat().st_size > 1024:
+                return out_mp4, True
+            if out_mp4.exists():
+                try:
+                    out_mp4.unlink()
+                except OSError:
+                    pass
+
+        # Aşama 2: Apple Silicon GPU (h264_videotoolbox) hata-toleranslı kurtarma
+        if use_vt:
+            rc, _, _ = _run_cmd(
+                [
+                    "ffmpeg", "-y", "-v", "error", *repair_flags, "-i", str(src),
+                    "-c:v", "h264_videotoolbox", "-q:v", "65", "-pix_fmt", "yuv420p", "-tag:v", "avc1",
+                    "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-movflags", "+faststart",
+                    str(out_mp4),
+                ],
+                timeout=600,
+            )
+            if rc == 0 and out_mp4.exists() and out_mp4.stat().st_size > 1024:
+                return out_mp4, True
+
+        # Aşama 3: libx264 yazılım fallback
+        rc, _, _ = _run_cmd(
+            [
+                "ffmpeg", "-y", "-v", "error", *repair_flags, "-i", str(src),
+                "-c:v", "libx264", "-preset", "veryfast", "-crf", "21", "-pix_fmt", "yuv420p", "-tag:v", "avc1",
+                "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-movflags", "+faststart",
+                str(out_mp4),
+            ],
+            timeout=600,
+        )
+        if rc == 0 and out_mp4.exists() and out_mp4.stat().st_size > 1024:
+            return out_mp4, True
+
+    if out_mp4.exists():
+        try:
+            out_mp4.unlink()
+        except OSError:
+            pass
+    return None, False
+
+
+def _salvage_corrupt_zip_or_office(src: Path, dst_path: Path) -> bool:
+    """Hasarlı ZIP / DOCX / XLSX / PPTX arşivindeki sağlam girdileri kurtarıp temiz arşiv yazar."""
+    salvaged = 0
+    try:
+        with zipfile.ZipFile(src, "r") as zin:
+            infos = zin.infolist()
+            if not infos:
+                return False
+            with zipfile.ZipFile(dst_path, "w", compression=zipfile.ZIP_DEFLATED) as zout:
+                for info in infos:
+                    try:
+                        data = zin.read(info.filename)
+                        zout.writestr(info, data)
+                        salvaged += 1
+                    except Exception:
+                        continue
+        if salvaged > 0 and dst_path.exists() and dst_path.stat().st_size > 0:
+            return True
+    except Exception:
+        pass
+    if dst_path.exists():
+        try:
+            dst_path.unlink()
+        except OSError:
+            pass
+    return False
+
+
+def _salvage_corrupt_pdf(src: Path, dst_path: Path) -> bool:
+    """Başında çöp bayt olan veya sonunda %%EOF eksik kalan PDF belgesini onarır."""
+    try:
+        off = _try_carve_embedded_header(src, b"%PDF-", max_scan=65536)
+        if off < 0:
+            with open(src, "rb") as f:
+                if not f.read(16).lstrip().startswith(b"%PDF-"):
+                    return False
+            off = 0
+        with open(src, "rb") as fin, open(dst_path, "wb") as fout:
+            fin.seek(off)
+            shutil.copyfileobj(fin, fout)
+            fin.seek(max(0, src.stat().st_size - 2048))
+            tail = fin.read(2048)
+            if b"%%EOF" not in tail:
+                fout.write(b"\n%%EOF\n")
+        return dst_path.exists() and dst_path.stat().st_size > 32
+    except OSError:
+        return False
+
+
+# =============================================================================
+# 8. TEK TUŞLA HEPSİNİ DÜZELT, AYIRT VE OTOMATİK MASAÜSTÜNE DÜZENLİ KOY MOTORU
+# =============================================================================
+
+class MasterRescueOrganizer:
+    """
+    Kullanıcının tam iş akışı:
+      1) Taranan SSD / klasördeki sağlam, sorunlu ve bozuk dosyaları ORİJİNALE DOKUNMADAN ayırtır
+      2) Onarılabilir bozuk foto/video/PDF/Office/ZIP/uzantı/gizli dosyaları otomatik düzeltir;
+         kurtarılamayan (0x00 sıfırlanmış / tamamen ölü) hasarlıları ayrı 'Bozuk_ve_Hasarlilar' bölümüne ayırır
+      3) Resim ve videoları (birlikte!) seçilen Yer / Yıl / Zaman düzeninde klasörler
+      4) Belge ve metinleri içerik + başlık analiziyle Konularına göre otomatik ayırır
+      5) Tümünü tek tıkla MacBook Masaüstü'ndeki hedef klasöre (40.000+ dosya için paralel & checkpoint'li) koyar
+    """
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.path_lock = threading.Lock()
+        self.running = False
+        self.cancel_requested = False
+        self.total = 0
+        self.done = 0
+        self.healthy_copied = 0
+        self.repaired_ok = 0
+        self.separated_corrupt = 0
+        self.skipped_zeroed = 0
+        self.media_placed = 0
+        self.docs_classified = 0
+        self.other_placed = 0
+        self.resumed_skipped = 0
+        self.started_at = 0.0
+        self.current_file = ""
+        self.dest_dir = ""
+        self.topic_counts = Counter()
+        self.messages = []
+
+    def start(self, items: list, scanned_roots: list, options: dict):
+        if not items:
+            return False, "Henüz taranmış dosya yok. Lütfen önce SSD veya klasörü tarayın."
+
+        dest_name = sanitize_folder_name((options.get("folder_name") or "SSD_Duzenlenmis_Kurtarma").strip(), 60)
+        custom_dest = (options.get("dest_dir") or "").strip()
+        if custom_dest:
+            dest_root = Path(custom_dest).expanduser()
+        else:
+            dest_root = Path.home() / "Desktop" / dest_name
+
+        with self.lock:
+            if self.running:
+                return False, "Masaüstüne düzeltme ve aktarma işlemi zaten çalışıyor."
+            self.running = True
+            self.cancel_requested = False
+            self.total = len(items)
+            self.done = 0
+            self.healthy_copied = 0
+            self.repaired_ok = 0
+            self.separated_corrupt = 0
+            self.skipped_zeroed = 0
+            self.media_placed = 0
+            self.docs_classified = 0
+            self.other_placed = 0
+            self.resumed_skipped = 0
+            self.started_at = time.time()
+            self.current_file = ""
+            self.dest_dir = str(dest_root)
+            self.topic_counts = Counter()
+            self.messages = []
+
+        snapshot = [dict(i) for i in items]
+        t = threading.Thread(
+            target=self._run,
+            args=(snapshot, list(scanned_roots or []), dest_root, dict(options)),
+            daemon=True,
+        )
+        t.start()
+        return True, f"{len(snapshot)} dosya için düzeltme, ayrıştırma ve Masaüstü klasörleme başlatıldı."
+
+    def cancel(self):
+        with self.lock:
+            self.cancel_requested = True
+
+    def status(self):
+        with self.lock:
+            elapsed = max(0.1, time.time() - self.started_at) if self.started_at else 0.0
+            fps = round(self.done / elapsed, 1) if (self.running or self.done) and elapsed > 0 else 0.0
+            rem = max(0, self.total - self.done)
+            eta_sec = int(rem / fps) if fps > 0.2 and self.running else 0
+            return {
+                "running": self.running,
+                "total": self.total,
+                "done": self.done,
+                "healthy_copied": self.healthy_copied,
+                "repaired_ok": self.repaired_ok,
+                "separated_corrupt": self.separated_corrupt,
+                "skipped_zeroed": self.skipped_zeroed,
+                "media_placed": self.media_placed,
+                "docs_classified": self.docs_classified,
+                "other_placed": self.other_placed,
+                "resumed_skipped": self.resumed_skipped,
+                "files_per_sec": fps,
+                "eta_sec": eta_sec,
+                "current_file": self.current_file,
+                "dest_dir": self.dest_dir,
+                "topics": dict(self.topic_counts.most_common(15)),
+                "messages": self.messages[:30],
+            }
+
+    def _reserve_unique_path(self, folder: Path, filename: str) -> Path:
+        """Çoklu iş parçacığında (multi-thread) çakışmasız benzersiz dosya yolu ayırır."""
+        with self.path_lock:
+            folder.mkdir(parents=True, exist_ok=True)
+            cand = folder / filename
+            if not cand.exists():
+                cand.touch()
+                return cand
+            stem = cand.stem
+            suf = cand.suffix
+            c = 1
+            while True:
+                cand = folder / f"{stem}_{c}{suf}"
+                if not cand.exists():
+                    cand.touch()
+                    return cand
+                c += 1
+
+    def _resolve_media_folder(self, dest_root: Path, media_layout: str, ts: int, place: str) -> Path:
+        """
+        Resim ve videolar için seçilen Yer / Yıl / Zaman düzenine göre hedef alt klasörü döndürür.
+        Resimler ve videolar AYNI klasöre konur!
+        """
+        base = dest_root / "Medya_Resim_ve_Videolar"
+        place_clean = sanitize_folder_name(place, 36) if place else "Genel_Konum"
+
+        if ts <= 0:
+            if place:
+                return base / "Tarihsiz" / place_clean
+            return base / "Tarihsiz"
+
+        dt = datetime.fromtimestamp(ts)
+        y_str = str(dt.year)
+        m_str = MONTH_NAMES_TR[dt.month]
+        d_str = dt.strftime("%Y-%m-%d")
+
+        if media_layout == "place_year_time":
+            # Yer / Yıl / Ay (Zaman)
+            return base / place_clean / y_str / m_str
+        if media_layout == "year_place_time":
+            # Yıl / Yer / Ay (Zaman)
+            return base / y_str / place_clean / m_str
+        if media_layout == "year_time_place":
+            # Yıl / Ay / Gün_Yer (veya sadece Yer varsa Ay altında Yer)
+            sub = f"{d_str}_{place_clean}" if place else d_str
+            return base / y_str / m_str / sub
+        if media_layout == "date_daily":
+            # Yıl / Ay / Gün
+            return base / y_str / m_str / d_str
+        if media_layout == "year_only":
+            return base / y_str
+        # Varsayılan: Yıl / Ay (+ konum biliniyorsa alt klasör)
+        if place:
+            return base / y_str / m_str / place_clean
+        return base / y_str / m_str
+
+    def _enrich_media_time_and_place(self, item: dict, src: Path, scanned_roots: list):
+        """Fotoğraf/video için gerekirse tam EXIF veya MP4 kutusundan tarih ve GPS şehrini zenginleştirir."""
+        ts = item.get("capture_ts", 0) or 0
+        place = item.get("place", "") or ""
+        ext = (item.get("ext") or src.suffix).lower()
+
+        if item["kind"] == "video" and ext in (".mp4", ".mov", ".m4v", ".3gp"):
+            vmeta = _read_mp4_mov_meta_fast(src)
+            if vmeta.get("timestamp"):
+                ts = vmeta["timestamp"]
+            if vmeta.get("gps") and (not place or place.startswith("GPS_")):
+                pl = lookup_offline_place(vmeta["gps"][0], vmeta["gps"][1])
+                place = pl[0] if pl else f"GPS_{vmeta['gps'][0]:.2f}_{vmeta['gps'][1]:.2f}"
+        elif item["kind"] == "image" and (not ts or not place):
+            imeta = {}
+            if ext in (".jpg", ".jpeg", ".jfif", ".jpe"):
+                imeta = _read_jpeg_meta(src)
+            elif ext in (".heic", ".heif"):
+                imeta = _read_heic_exif_fast(src)
+            if not ts and imeta.get("timestamp"):
+                ts = imeta["timestamp"]
+            if not place and imeta.get("gps"):
+                pl = lookup_offline_place(imeta["gps"][0], imeta["gps"][1])
+                place = pl[0] if pl else f"GPS_{imeta['gps'][0]:.2f}_{imeta['gps'][1]:.2f}"
+
+        if not ts:
+            ts = parse_filename_datetime(src.name) or item.get("mtime", 0) or 0
+        if not place:
+            hint = _extract_meaningful_folder_hint(src, scanned_roots)
+            if hint:
+                place = sanitize_folder_name(hint, 32)
+        return ts, place
+
+    def _run(self, items: list, scanned_roots: list, dest_root: Path, options: dict):
+        media_layout = options.get("media_layout", "year_place_time")
+        repair_corrupt = bool(options.get("repair_corrupt", True))
+        skip_zeroed = bool(options.get("skip_zeroed", True))
+        convert_incompatible = bool(options.get("convert_incompatible", True))
+
+        dest_root.mkdir(parents=True, exist_ok=True)
+        corrupt_root = dest_root / "Bozuk_ve_Hasarlilar"
+        corrupt_root.mkdir(parents=True, exist_ok=True)
+
+        cp_file = dest_root / ".ssd_master_rescue_checkpoint.json"
+        completed_ids = set()
+        if cp_file.exists():
+            try:
+                cp_data = json.loads(cp_file.read_text(encoding="utf-8"))
+                completed_ids = set(cp_data.get("completed_ids", []))
+            except Exception:
+                completed_ids = set()
+
+        cp_lock = threading.Lock()
+        zeroed_log = []
+        repaired_log = []
+        unrec_log = []
+
+        use_vt = False
+        if IS_MAC and shutil.which("ffmpeg"):
+            rc_e, out_e, _ = _run_cmd(["ffmpeg", "-hide_banner", "-encoders"], timeout=5)
+            if rc_e == 0 and b"h264_videotoolbox" in out_e:
+                use_vt = True
+
+        video_sem = threading.Semaphore(2)
+        low_disk_space_abort = threading.Event()
+        dest_root_res = str(dest_root.resolve())
+
+        def save_cp():
+            with cp_lock:
+                try:
+                    tmp_p = dest_root / ".ssd_master_rescue_checkpoint.json.tmp"
+                    tmp_p.write_text(json.dumps({"completed_ids": list(completed_ids)}), encoding="utf-8")
+                    os.replace(tmp_p, cp_file)
+                except OSError:
+                    pass
+
+        def process_one(idx: int, item: dict):
+            if self.cancel_requested or low_disk_space_abort.is_set():
+                return
+            fid = item["id"]
+            if fid in completed_ids:
+                with self.lock:
+                    self.resumed_skipped += 1
+                    self.done += 1
+                return
+
+            # Her 50 dosyada bir MacBook boş disk alanını kontrol et (en az 1.2 GB güvenlik payı bırak!)
+            if idx % 50 == 0:
+                try:
+                    if shutil.disk_usage(dest_root).free < int(1.2 * (1024 ** 3)):
+                        low_disk_space_abort.set()
+                        with self.lock:
+                            self.messages.append("⚠️ MacBook diskinizde güvenli boş alan sınırına (1.2 GB) ulaşıldı; sistemin kilitlenmemesi için işlem duraklatıldı!")
+                        return
+                except OSError:
+                    pass
+
+            src = Path(item["path"])
+            with self.lock:
+                self.current_file = item["name"]
+
+            if not src.exists():
+                with self.lock:
+                    self.separated_corrupt += 1
+                    self.done += 1
+                return
+
+            try:
+                if str(src.resolve()).startswith(dest_root_res + os.sep):
+                    with self.lock:
+                        self.done += 1
+                    return
+            except OSError:
+                pass
+
+            issues = item.get("issues", [])
+            kind = item.get("kind", "other")
+            real_ext = (item.get("ext") or src.suffix).lower()
+            size = item.get("size", 0)
+            clean_orig_name = src.name.lstrip(".") or f"dosya_{fid}"
+            clean_stem = Path(clean_orig_name).stem or f"dosya_{fid}"
+            if ("extension_missing" in issues or "extension_mismatch" in issues) and real_ext:
+                clean_orig_name = f"{clean_stem}{real_ext}"
+
+            # 1) 0 BAYT VEYA TAMAMEN SIFIRLANMIŞ (0x00) ÖLÜ DOSYA KONTROLÜ
+            if size == 0 or ("zeroed_file" in issues and _is_entirely_zeroed(src, size)):
+                with cp_lock:
+                    zeroed_log.append(f"{src}  ({size} bayt — veri yok / 0x00)")
+                    completed_ids.add(fid)
+                if not skip_zeroed and size > 0:
+                    dead_dst = self._reserve_unique_path(corrupt_root / "Sifirlanmis_Bos_Dosyalar", clean_orig_name)
+                    try:
+                        shutil.copyfile(src, dead_dst)
+                    except OSError:
+                        pass
+                with self.lock:
+                    self.skipped_zeroed += 1
+                    self.done += 1
+                return
+
+            # 2) HEDEF KLASÖRÜ BELİRLE:
+            #    - Resim & Video -> Yer / Yıl / Zaman
+            #    - Belge & Metin -> Konusuna Göre
+            #    - Arşiv / Ses / Diğer -> Tür & Yıla Göre
+            ts = item.get("capture_ts", 0) or item.get("mtime", 0) or 0
+            topic_name = ""
+            if kind in ("image", "video"):
+                ts, place = self._enrich_media_time_and_place(item, src, scanned_roots)
+                target_folder = self._resolve_media_folder(dest_root, media_layout, ts, place)
+            elif kind == "document":
+                topic_name = classify_document_topic(src, real_ext, item.get("rel_path", ""))
+                y_sub = str(datetime.fromtimestamp(ts).year) if ts > 0 else "Tarihsiz"
+                target_folder = dest_root / "Belgeler_ve_Metinler" / topic_name / y_sub
+            elif kind == "audio":
+                y_sub = str(datetime.fromtimestamp(ts).year) if ts > 0 else "Tarihsiz"
+                target_folder = dest_root / "Ses_ve_Muzik" / y_sub
+            elif kind == "archive":
+                y_sub = str(datetime.fromtimestamp(ts).year) if ts > 0 else "Tarihsiz"
+                target_folder = dest_root / "Arsiv_Paketleri_ZIP_RAR" / y_sub
+            else:
+                y_sub = str(datetime.fromtimestamp(ts).year) if ts > 0 else "Tarihsiz"
+                target_folder = dest_root / "Diger_Dosyalar" / y_sub
+
+            # 3) ONARIM GEREKTİREN VEYA UYUMSUZ DOSYA MI?
+            is_corrupt = item.get("is_corrupt", False)
+            needs_media_conv = convert_incompatible and kind in ("image", "video") and any(
+                x in issues for x in ("codec_incompatible", "format_needs_convert", "extension_mismatch")
+            )
+
+            placed_dst = None
+            was_repaired = False
+
+            if (is_corrupt and repair_corrupt) or needs_media_conv:
+                if kind == "image":
+                    cand_jpg = self._reserve_unique_path(target_folder, f"{clean_stem}.jpg")
+                    rep_path, ok_rep = _salvage_corrupt_image(src, cand_jpg)
+                    if ok_rep and rep_path:
+                        placed_dst = rep_path
+                        was_repaired = True
+                    else:
+                        try:
+                            cand_jpg.unlink()
+                        except OSError:
+                            pass
+                elif kind == "video":
+                    cand_mp4 = self._reserve_unique_path(target_folder, f"{clean_stem}.mp4")
+                    rep_path, ok_rep = _salvage_corrupt_video(src, cand_mp4, use_vt, video_sem)
+                    if ok_rep and rep_path:
+                        placed_dst = rep_path
+                        was_repaired = True
+                    else:
+                        try:
+                            cand_mp4.unlink()
+                        except OSError:
+                            pass
+                elif kind in ("document", "archive") and real_ext in (ZIP_OFFICE_EXTS | {".zip"}):
+                    cand_zip = self._reserve_unique_path(target_folder, clean_orig_name)
+                    if _salvage_corrupt_zip_or_office(src, cand_zip):
+                        placed_dst = cand_zip
+                        was_repaired = True
+                    else:
+                        try:
+                            cand_zip.unlink()
+                        except OSError:
+                            pass
+                elif kind == "document" and real_ext == ".pdf":
+                    cand_pdf = self._reserve_unique_path(target_folder, clean_orig_name)
+                    if _salvage_corrupt_pdf(src, cand_pdf):
+                        placed_dst = cand_pdf
+                        was_repaired = True
+                    else:
+                        try:
+                            cand_pdf.unlink()
+                        except OSError:
+                            pass
+
+                # Eğer gerçekten hasarlıydı ve hiçbir onarım motoru kurtaramadıysa -> Bozuk_ve_Hasarlilar'a ayır!
+                if placed_dst is None and is_corrupt:
+                    bad_dst = self._reserve_unique_path(corrupt_root / "Acilamayan_Hasarlilar" / kind.capitalize(), clean_orig_name)
+                    try:
+                        shutil.copyfile(src, bad_dst)
+                        _fix_file_permissions_inplace(bad_dst)
+                    except OSError as e:
+                        with self.lock:
+                            self.messages.append(f"Okuma hatası ({src.name}): {e}")
+                    with cp_lock:
+                        unrec_log.append(f"{src} -> {bad_dst.name} (hasarlı: {','.join(issues)})")
+                        completed_ids.add(fid)
+                    with self.lock:
+                        self.separated_corrupt += 1
+                        self.done += 1
+                    return
+
+            # 4) SAĞLAM DOSYA (VEYA DÖNÜŞTÜRME GEREKTİRMEYEN GİZLİ/İZİN/UZANTI SORUNLU DOSYA)
+            if placed_dst is None:
+                placed_dst = self._reserve_unique_path(target_folder, clean_orig_name)
+                try:
+                    shutil.copyfile(src, placed_dst)
+                except OSError as e:
+                    try:
+                        placed_dst.unlink()
+                    except OSError:
+                        pass
+                    with cp_lock:
+                        unrec_log.append(f"{src} (Fiziksel disk okuma I/O hatası: {e})")
+                    with self.lock:
+                        self.separated_corrupt += 1
+                        self.messages.append(f"I/O okuma hatası ({src.name}): {e}")
+                        self.done += 1
+                    return
+                if any(x in issues for x in ("hidden_dot", "hidden_flag", "finder_info_corrupt", "locked", "quarantine", "extension_missing", "extension_mismatch", "not_writable")):
+                    was_repaired = True
+
+            # Temiz izinler + gerçek çekim tarihini koru
+            _fix_file_permissions_inplace(placed_dst)
+            if ts > 0:
+                try:
+                    os.utime(placed_dst, (ts, ts))
+                except OSError:
+                    pass
+
+            with cp_lock:
+                if was_repaired:
+                    repaired_log.append(f"{src.name} -> {placed_dst.relative_to(dest_root)}")
+                completed_ids.add(fid)
+                need_save = (len(completed_ids) % 25 == 0)
+
+            if need_save:
+                save_cp()
+
+            with self.lock:
+                if was_repaired:
+                    self.repaired_ok += 1
+                else:
+                    self.healthy_copied += 1
+                if kind in ("image", "video"):
+                    self.media_placed += 1
+                elif kind == "document":
+                    self.docs_classified += 1
+                    if topic_name:
+                        self.topic_counts[topic_name] += 1
+                else:
+                    self.other_placed += 1
+                self.done += 1
+
+        try:
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                futs = [pool.submit(process_one, idx, it) for idx, it in enumerate(items)]
+                for f in as_completed(futs):
+                    try:
+                        f.result()
+                    except Exception as e:
+                        with self.lock:
+                            self.messages.append(str(e))
+
+            # Özet ve bozuk dosya raporlarını yaz
+            if zeroed_log:
+                (corrupt_root / "Sifirlanmis_ve_Bos_Dosyalar_Listesi.txt").write_text(
+                    "İÇİ TAMAMEN SIFIRLANMIŞ (0x00) VEYA 0 BAYT OLDUĞU İÇİN ATLANAN DOSYALAR:\n"
+                    "========================================================================\n"
+                    + "\n".join(zeroed_log),
+                    encoding="utf-8",
+                )
+            if unrec_log:
+                (corrupt_root / "Acilamayan_Hasarlilar_Raporu.txt").write_text(
+                    "ONARIM DENENMESİNE RAĞMEN AÇILAMAYAN AĞIR HASARLI DOSYALAR:\n"
+                    "===========================================================\n"
+                    + "\n".join(unrec_log),
+                    encoding="utf-8",
+                )
+
+            summary_txt = [
+                "=========================================================================",
+                "  SSD KURTARMA, ONARIM VE OTOMATİK KLASÖRLEME ÖZETİ",
+                f"  Tarih                    : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
+                f"  Masaüstü Hedef Klasörü   : {dest_root}",
+                "=========================================================================",
+                f"  Toplam İncelenen Dosya   : {self.total}",
+                f"  Sağlam Aktarılan         : {self.healthy_copied}",
+                f"  Otomatik Onarılan        : {self.repaired_ok}",
+                f"  Resim & Video (Yer/Yıl)  : {self.media_placed}",
+                f"  Belge & Metin (Konulu)   : {self.docs_classified}",
+                f"  Diğer (Arşiv/Ses vb.)    : {self.other_placed}",
+                f"  Ayrılan Ağır Hasarlılar  : {self.separated_corrupt}",
+                f"  0x00 Sıfırlanmış/Boş     : {self.skipped_zeroed}",
+                "",
+                "BELGE KONU DAĞILIMI:",
+            ]
+            for t_k, t_v in self.topic_counts.most_common():
+                summary_txt.append(f"  - {t_k}: {t_v} belge")
+            if repaired_log:
+                summary_txt.append("")
+                summary_txt.append(f"ONARILAN DOSYALARDAN ÖRNEKLER (Toplam {len(repaired_log)}):")
+                summary_txt.extend(f"  * {line}" for line in repaired_log[:200])
+
+            (dest_root / "KURTARMA_VE_ONARIM_OZETI.txt").write_text("\n".join(summary_txt), encoding="utf-8")
+
+            if not self.cancel_requested and not low_disk_space_abort.is_set() and cp_file.exists():
+                try:
+                    cp_file.unlink()
+                except OSError:
+                    pass
+            else:
+                save_cp()
+        finally:
+            with self.lock:
+                self.running = False
+                self.current_file = ""
+

@@ -1027,6 +1027,90 @@
     </div>
   </div>
 
+  <!-- TEK TUŞLA BOZUKLARI AYIRT, ONAR, YER/YIL/ZAMAN + BELGE KONUSUNA GÖRE MASAÜSTÜNE KOY PANELİ -->
+  <div id="masterRescueCard" class="card" style="display:none;border:1.5px solid rgba(16,185,129,0.55);background:linear-gradient(145deg, rgba(16,185,129,0.12), rgba(59,130,246,0.09) 55%, var(--surface));">
+    <div class="section-title" style="flex-wrap:wrap;margin-bottom:8px;">
+      <span style="font-size:15.5px;">🚀 Tek Tuşla Dosyaları Düzelt, Bozmadan Ayırt ve Otomatik Masaüstüne Klasörle</span>
+      <span class="pill pill-green">Orijinal SSD'ye Dokunmaz • 6 Paralel Motor</span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+      <span class="pill pill-warn">1️⃣ Bozukları Onar / Ağır Hasarlıları Ayırt</span>
+      <span class="pill pill-blue">2️⃣ Resim &amp; Video → Yer / Yıl / Zamana Göre Aynı Klasöre</span>
+      <span class="pill pill-purple">3️⃣ Belge &amp; Metin → İçerikten Konularına Göre Ayır</span>
+      <span class="pill pill-green">4️⃣ Hepsini Masaüstünde Tek Klasöre Otomatik Koy</span>
+    </div>
+
+    <div class="path-row" style="align-items:center;margin-bottom:10px;">
+      <div style="display:flex;flex-direction:column;gap:4px;flex:1;min-width:230px;">
+        <label style="font-size:11.5px;color:var(--muted);">📦 Hangi Dosyalar İşlensin?</label>
+        <select id="mrScope" class="org-select">
+          <option value="all" selected>Tüm Taranan Dosyalar (Sağlamları Koru + Bozukları Onar &amp; Ayırt)</option>
+          <option value="problems">Sadece Sorunlu &amp; Hasarlı Dosyalar (Düzelt ve Ayırt)</option>
+          <option value="corrupt">Sadece Hasarlı / Bozuk Dosyalar</option>
+          <option value="media">Sadece Fotoğraf ve Videolar</option>
+          <option value="selected">Sadece Aşağıda Seçtiğim Dosyalar</option>
+        </select>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:4px;flex:1.2;min-width:260px;">
+        <label style="font-size:11.5px;color:var(--muted);">📍+📅 Resim ve Video Sıralama / Klasör Düzeni:</label>
+        <select id="mrMediaLayout" class="org-select">
+          <option value="year_place_time" selected>📅 Yıl / 📍 Yer / 🕒 Zaman (Ay) — Örn: 2024 / Antalya / 07_Temmuz</option>
+          <option value="place_year_time">📍 Yer / 📅 Yıl / 🕒 Zaman (Ay) — Örn: Antalya / 2024 / 07_Temmuz</option>
+          <option value="year_time_place">📅 Yıl / 🕒 Ay / 📍 Tarih + Yer — Örn: 2024 / 07_Temmuz / 2024-07-15_Antalya</option>
+          <option value="date_daily">📅 Tam Tarihe Göre (Yıl / Ay / Gün) — Örn: 2024 / 07_Temmuz / 2024-07-15</option>
+          <option value="year_only">📆 Sadece Yıla Göre — Örn: 2024/</option>
+        </select>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:4px;min-width:220px;">
+        <label style="font-size:11.5px;color:var(--muted);">🖥️ Masaüstünde Açılacak Klasör Adı:</label>
+        <input type="text" id="mrFolderName" value="SSD_Duzenlenmis_Kurtarma" style="min-width:200px;padding:7px 11px;" />
+      </div>
+    </div>
+
+    <div class="opt-grid" style="margin-bottom:12px;">
+      <label class="opt-check">
+        <input type="checkbox" id="mrRepairCorrupt" checked />
+        <span>🛠️ Bozuk/hasarlı foto, video, PDF ve ZIP/Office belgelerini otomatik onar; açılmayanları <code>Bozuk_ve_Hasarlilar</code> klasörüne ayır</span>
+      </label>
+      <label class="opt-check">
+        <input type="checkbox" id="mrConvertIncompat" checked />
+        <span>🎬 Uyumsuz formatları (AVI/MKV/WMV/RAW/HEIC/yanlış uzantı) evrensel MP4 &amp; JPG yap</span>
+      </label>
+      <label class="opt-check">
+        <input type="checkbox" id="mrSkipZeroed" checked />
+        <span>⛔ İçi tamamen sıfırlanmış (0x00 / 0 bayt — veri yok) ölü dosyaları masaüstüne kopyalama, rapora yaz (yer tasarrufu)</span>
+      </label>
+    </div>
+
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+      <button class="btn btn-success" id="btnStartMasterRescue" onclick="startMasterRescue()" style="padding:11px 20px;font-size:14px;">
+        🚀 Hepsini Düzelt, Konu &amp; Yer/Yıl/Zamana Göre Masaüstüne Otomatik Koy
+      </button>
+      <button class="btn btn-warn" onclick="makeAllAccessible()" style="padding:10px 15px;font-size:13px;">
+        🛠️ Sadece SSD Üzerinde Dosyaları Düzelt (İzin / Gizli / Uzantı)
+      </button>
+      <button class="btn btn-primary" id="btnOpenMasterDir" onclick="openMasterDesktopFolder()" style="display:none;padding:10px 15px;">
+        📂 Masaüstündeki Klasörü Aç
+      </button>
+    </div>
+
+    <!-- Canlı İlerleme -->
+    <div id="mrProgress" class="extract-progress" style="margin:12px 0 0;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+        <strong id="mrHeadline">Hazırlanıyor...</strong>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <span class="pill pill-blue" id="mrSpeedPill">0 dosya/sn</span>
+          <button class="btn btn-danger btn-sm" id="btnCancelMasterRescue" onclick="cancelMasterRescue()">⏹ Durdur</button>
+        </div>
+      </div>
+      <div class="prog-track"><div id="mrFill" class="prog-fill"></div></div>
+      <div id="mrSub" style="font-size:12px;color:var(--muted);"></div>
+      <div id="mrTopicsBox" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"></div>
+    </div>
+  </div>
+
   <!-- 2. Defa Sıkı Kontrol ve Erişilebilirlik Ana Paneli -->
   <div id="heroExtract" class="hero-extract">
     <div>
@@ -1075,7 +1159,19 @@
         <button class="tab" data-filter="other" onclick="setFilter('other')">📁 Diğer</button>
         <button class="tab" data-filter="all" onclick="setFilter('all')">Tümü</button>
       </div>
-      <input type="text" id="searchInput" placeholder="Dosya adı veya klasör ara..." style="max-width:280px;" oninput="debounceLoadItems()" />
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <select id="sortSelect" class="org-select" onchange="loadItems(true)" title="Dosyaları ekranda sırala">
+          <option value="default">↕️ Sırala: Tarama Sırası</option>
+          <option value="date_desc">📅 Tarihe Göre (Yeni → Eski)</option>
+          <option value="date_asc">📅 Tarihe Göre (Eski → Yeni)</option>
+          <option value="year_desc">🗓️ Yıla Göre (Yeni → Eski)</option>
+          <option value="place_asc">📍 Yere / Konuma Göre (A → Z)</option>
+          <option value="problem_first">💥 Önce Hasarlı &amp; Sorunlular</option>
+          <option value="size_desc">📦 Boyuta Göre (Büyük → Küçük)</option>
+          <option value="name_asc">🔤 İsme Göre (A → Z)</option>
+        </select>
+        <input type="text" id="searchInput" placeholder="Dosya, yer (Antalya) veya tarih (2024) ara..." style="max-width:260px;" oninput="debounceLoadItems()" />
+      </div>
     </div>
 
     <div class="bulk-bar">
@@ -1881,6 +1977,10 @@
       : `Hasarlı: ${st.corrupt_count || 0} • Gizli/İzin: ${st.hidden_count || 0} • Belge: ${st.doc_count || 0} • Arşiv: ${st.archive_count || 0} • Foto/Video: ${(st.image_count || 0) + (st.video_count || 0)}`;
 
     const hero = document.getElementById("heroExtract");
+    const mrCard = document.getElementById("masterRescueCard");
+    if (st.total_media > 0 && mrCard) {
+      mrCard.style.display = "block";
+    }
     const orgCard = document.getElementById("organizerCard");
     if (!st.scanning && st.total_media > 0) {
       document.getElementById("heroTitle").textContent = st.problem_count > 0
@@ -1923,7 +2023,8 @@
       currentItems = [];
     }
     const q = encodeURIComponent(document.getElementById("searchInput").value.trim());
-    const data = await api(`/api/items?filter=${currentFilter}&q=${q}&offset=${currentOffset}&limit=80`);
+    const sortBy = encodeURIComponent(document.getElementById("sortSelect")?.value || "default");
+    const data = await api(`/api/items?filter=${currentFilter}&sort=${sortBy}&q=${q}&offset=${currentOffset}&limit=80`);
     totalFiltered = data.total;
     currentItems = reset ? data.items : currentItems.concat(data.items);
     currentOffset = currentItems.length;
@@ -1969,6 +2070,13 @@
         verifyBadge = `<span class="pill pill-warn">🔒 2. Kontrol: İzin/Gizli Sorunu</span>`;
       }
 
+      const dateBadge = item.date_str && item.date_str !== "Tarihsiz"
+        ? `<span class="pill">📅 ${escapeHtml(item.date_str)}</span>`
+        : "";
+      const placeBadge = item.place
+        ? `<span class="pill pill-blue">📍 ${escapeHtml(item.place)}</span>`
+        : "";
+
       card.innerHTML = `
         <div class="thumb-wrap" onclick="openModal('${item.id}')">
           <input type="checkbox" class="select-check" ${selectedIds.has(item.id) ? "checked" : ""}
@@ -1984,7 +2092,7 @@
         <div class="card-body">
           <div class="file-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
           <div class="file-path" title="${escapeHtml(item.rel_path)}">${escapeHtml(item.rel_path)}</div>
-          <div class="badges">${verifyBadge}${renderBadges(item.issues)}</div>
+          <div class="badges">${dateBadge}${placeBadge}${verifyBadge}${renderBadges(item.issues)}</div>
           <div class="card-footer">
             <span>${formatBytes(item.size)}</span>
             <button class="btn btn-sm" onclick="openModal('${item.id}')">İncele</button>
@@ -2189,14 +2297,114 @@
   }
 
   async function makeAllAccessible() {
-    showToast("⏳ Tüm belge, fotoğraf, video ve arşivler erişilebilir ve yazılabilir yapılıyor...");
+    showToast("⏳ SSD üzerindeki dosyaların izin, gizlilik, kilit ve eksik/yanlış uzantıları düzeltiliyor...");
     const res = await api("/api/make-accessible", {
       method: "POST",
       body: JSON.stringify({ all_items: true }),
     });
-    showToast(`🔓 ${res.fixed} dosya erişilebilir & yazılabilir yapıldı!` + (res.failed ? ` (${res.failed} hata)` : ""), 6000);
+    if (res.failed > 0 && res.fixed === 0) {
+      showToast("⚠️ SSD salt-okunur görünüyor (NTFS veya korumalı disk). Yanındaki yeşil tuşla doğrudan Masaüstüne düzeltip aktarabilirsiniz!", 7000);
+    } else {
+      showToast(`🛠️ ${res.fixed} dosya SSD üzerinde düzeltildi ve erişilebilir yapıldı!` + (res.failed ? ` (${res.failed} dosya salt-okunur/hata)` : ""), 6000);
+    }
     pollScanStatus();
     loadItems(true);
+  }
+
+  // =========================================================================
+  // TEK TUŞLA BOZUKLARI AYIRT, DÜZELT, YER/YIL/ZAMAN + KONU İLE MASAÜSTÜNE KOY
+  // =========================================================================
+  let mrTimer = null;
+  let lastMasterDestDir = "";
+
+  function formatEta(sec) {
+    if (!sec || sec <= 0) return "";
+    if (sec < 60) return `~${sec} sn kaldı`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `~${m} dk ${s} sn kaldı`;
+  }
+
+  async function startMasterRescue() {
+    const scope = document.getElementById("mrScope").value;
+    if (scope === "selected" && selectedIds.size === 0) {
+      showToast("Lütfen önce aşağıdan en az bir dosya seçin veya kapsamı 'Tüm Taranan Dosyalar' yapın.");
+      return;
+    }
+    const payload = {
+      scope,
+      ids: scope === "selected" ? Array.from(selectedIds) : [],
+      media_layout: document.getElementById("mrMediaLayout").value,
+      folder_name: document.getElementById("mrFolderName").value.trim() || "SSD_Duzenlenmis_Kurtarma",
+      repair_corrupt: document.getElementById("mrRepairCorrupt").checked,
+      convert_incompatible: document.getElementById("mrConvertIncompat").checked,
+      skip_zeroed: document.getElementById("mrSkipZeroed").checked,
+    };
+
+    const res = await api("/api/master-rescue/start", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (!res.ok) {
+      showToast("⚠️ " + (res.message || "İşlem başlatılamadı"));
+      return;
+    }
+
+    document.getElementById("btnStartMasterRescue").disabled = true;
+    document.getElementById("mrProgress").classList.add("active");
+    document.getElementById("btnCancelMasterRescue").style.display = "inline-flex";
+    showToast(`🚀 ${res.count} dosya düzeltilip Masaüstüne düzenli klasörleniyor...`);
+
+    clearInterval(mrTimer);
+    mrTimer = setInterval(pollMasterRescue, 500);
+    pollMasterRescue();
+  }
+
+  async function cancelMasterRescue() {
+    await api("/api/master-rescue/cancel", { method: "POST", body: "{}" });
+    showToast("İşlem durduruluyor (kaldığı yer kaydediliyor)...");
+  }
+
+  async function openMasterDesktopFolder() {
+    if (!lastMasterDestDir) return;
+    await api("/api/open", { method: "POST", body: JSON.stringify({ mode: "dir", path: lastMasterDestDir }) });
+  }
+
+  async function pollMasterRescue() {
+    const st = await api("/api/master-rescue/status");
+    const pct = st.total > 0 ? Math.round((st.done / st.total) * 100) : 0;
+    document.getElementById("mrFill").style.width = pct + "%";
+    if (st.dest_dir) {
+      lastMasterDestDir = st.dest_dir;
+      document.getElementById("btnOpenMasterDir").style.display = "inline-flex";
+    }
+    const etaTxt = formatEta(st.eta_sec);
+    document.getElementById("mrSpeedPill").textContent =
+      `${st.files_per_sec || 0} dosya/sn` + (etaTxt ? ` • ${etaTxt}` : "");
+
+    const topicsEntries = Object.entries(st.topics || {});
+    const topicsBox = document.getElementById("mrTopicsBox");
+    topicsBox.innerHTML = topicsEntries.map(([tk, tv]) =>
+      `<span class="pill pill-purple">📄 ${escapeHtml(tk)}: <strong>${tv}</strong></span>`
+    ).join("");
+
+    if (st.running) {
+      document.getElementById("mrHeadline").textContent =
+        `🚀 Masaüstüne Düzenleniyor... ${st.done} / ${st.total} (%${pct})`;
+      document.getElementById("mrSub").textContent =
+        `İşleniyor: ${st.current_file}  •  ✅ Sağlam: ${st.healthy_copied}  •  🛠️ Onarılan: ${st.repaired_ok}  •  📷+🎥 Medya: ${st.media_placed}  •  📄 Konulu Belge: ${st.docs_classified}  •  💥 Hasarlı Ayrılan: ${st.separated_corrupt}  •  ⛔ 0x00 Boş: ${st.skipped_zeroed}`;
+      return;
+    }
+
+    clearInterval(mrTimer);
+    document.getElementById("btnStartMasterRescue").disabled = false;
+    document.getElementById("btnCancelMasterRescue").style.display = "none";
+    document.getElementById("mrHeadline").textContent =
+      `✅ Masaüstüne Düzenli Kurtarma Tamamlandı! (${st.done} dosya işlendi → ${st.dest_dir})`;
+    document.getElementById("mrSub").textContent =
+      `✅ Sağlam: ${st.healthy_copied}  •  🛠️ Onarılan: ${st.repaired_ok}  •  📷+🎥 Medya (Yer/Yıl/Zaman): ${st.media_placed}  •  📄 Belge (Konulara Göre): ${st.docs_classified}  •  💥 Bozuk_ve_Hasarlilar'a Ayrılan: ${st.separated_corrupt}  •  ⛔ 0x00 Atlanan: ${st.skipped_zeroed}` +
+      (st.resumed_skipped ? `  •  ⏯️ Devam Atlanan: ${st.resumed_skipped}` : "");
+    showToast(`✅ Tamamlandı! Masaüstünde '${st.dest_dir}' klasörü hazır.`, 8000);
   }
 
   async function makeSelectedAccessible() {

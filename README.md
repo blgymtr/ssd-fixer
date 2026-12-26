@@ -37,6 +37,10 @@ cd ~/ssd-fixer && git pull && ./MacBook_Kurulum.command
   - **Hızlı Paketle (0 Kayıp Remux):** Uygun videolarda yeniden kodlamadan saniyeler içinde MP4'e paketler.
   - **Kurgu / Pro:** `PNG` + `Apple ProRes 422 MOV`.
   - **Kayıpsız Fotoğraf:** `PNG` + Evrensel `MP4`.
+- **Tek Tuşla Bozmadan Ayırt, Onar ve Otomatik Masaüstüne Düzenli Klasörle (Büyük SSD Modu):**
+  - **Orijinal SSD'ye Dokunmadan Ayırtma & Onarım:** Sağlam dosyaları korur; onarılabilir bozuk/hasarlı foto (başlık kazıma + `sips` + kesik JPEG kurtarma + `ffmpeg`), video (`moov`/konteyner onarımı + GPU yeniden kodlama), PDF ve ZIP/Office belgelerini otomatik düzeltir; açılmayan ağır hasarlıları ve `0x00` sıfırlanmış dosyaları ayrı `Bozuk_ve_Hasarlilar/` klasörüne ve raporuna ayırır.
+  - **Resim & Videoları Yer / Yıl / Zamana Göre Klasörleme:** Fotoğraf ve videoları birlikte seçilen düzende (`Yıl / Yer / Ay`, `Yer / Yıl / Ay`, `Yıl / Ay / Tarih+Yer` vb.) klasörler ve galeri ekranında Tarih, Yıl, Yer, Boyut, Hasar durumuna göre anında sıralar.
+  - **Belge & Metinleri Konularına Göre Otomatik Ayırma:** PDF, DOCX/XLSX/PPTX/ODT, TXT/MD/CSV/HTML/RTF dosyalarının başlığını ve iç metnini çevrimdışı analiz ederek `Finans & Fatura`, `Resmi & Hukuk`, `İş & Projeler`, `Eğitim & Akademik`, `Sağlık & Spor`, `Seyahat & Bilet`, `Yazılım & Teknik`, `Ev & Araç`, `Alışveriş & Garanti`, `Kişisel Notlar`, `Tablo & Veriler` konularına göre otomatik klasörler ve tümünü Masaüstünde tek bir ana klasöre koyar.
 - **Akıllı Arşivleme, Benzer Foto/Video Tespiti & Tatil/Etkinlik Kategorileme:**
   - **Benzer Resim, Benzer Video & Tekrarlayan Klasör Tespiti:** Tüm resimlerde (128-bit algısal dHash + renk doğrulaması + seri çekim/burst en net kare seçici), tüm videolarda (3 kare algısal hash + süre eşleşmesi) ve tüm dosya türlerinde (SHA-256) kopya/benzer dosyalar ile tekrarlayan ve boş klasörleri otomatik tespit eder.
   - **Bulanık / Kazara Çekim & Ekran Görüntüsü Ayıklama:** Aşırı bulanık, karanlık/cep içi kazara çekimleri `Silinecekler/Bulanik_ve_Hatali_Cekimler/` içine ayırır; ekran görüntülerini isteğe bağlı olarak `Ekran_Goruntuleri/Yıl/Ay/` klasörüne veya `Silinecekler`'e yönlendirir.

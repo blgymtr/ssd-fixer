@@ -35,9 +35,21 @@ BASE_DIR = Path(__file__).resolve().parent
 if str(BASE_DIR) not in sys.path:
     sys.path.insert(0, str(BASE_DIR))
 
-from organizer import ArchiveExecutor, HAS_PIL, SmartAnalyzer  # noqa: E402
+from datetime import datetime
+from organizer import (  # noqa: E402
+    ArchiveExecutor,
+    HAS_PIL,
+    MONTH_NAMES_TR,
+    SmartAnalyzer,
+    _extract_meaningful_folder_hint,
+    _parse_tiff_exif,
+    lookup_offline_place,
+    parse_filename_datetime,
+    sanitize_folder_name,
+)
 from toolkit import (  # noqa: E402
     DiskDiffSyncManager,
+    MasterRescueOrganizer,
     VideoCompressorManager,
     analyze_ssd_health,
     compute_disk_space_map,
@@ -122,36 +134,152 @@ MAGIC_SIGNATURES = [
 ]
 
 
+def detect_magic_bytes(header: bytes):
+    """Bellekteki ilk 32 bayta bakarak gerçek medya türünü tahmin eder (ek disk okuması yapmaz)."""
+    if len(header) < 12:
+        return None, None
+    for sig, kind, ext in MAGIC_SIGNATURES:
+        if header.startswith(sig):
+            return kind, ext
+    # RIFF....WEBP veya RIFF....AVI
+    if header[:4] == b"RIFF":
+        sub = header[8:12]
+        if sub == b"WEBP":
+            return "image", ".webp"
+        if sub == b"AVI ":
+            return "video", ".avi"
+    # ISO Base Media (MP4 / MOV / HEIC / AVIF / 3GP)
+    box_type = header[4:8]
+    if box_type == b"ftyp":
+        brand = header[8:12].lower()
+        if brand in (b"heic", b"heix", b"hevc", b"hevx", b"heim", b"heis", b"hevm", b"hevs", b"mif1", b"msf1"):
+            return "image", ".heic"
+        if brand in (b"avif", b"avis"):
+            return "image", ".avif"
+        if brand in (b"crx ",):
+            return "image", ".cr3"
+        if brand in (b"qt  ",):
+            return "video", ".mov"
+        if brand.startswith(b"3gp") or brand.startswith(b"3g2"):
+            return "video", ".3gp"
+        return "video", ".mp4"
+    # Eski QuickTime (.mov) dosyaları ftyp olmadan doğrudan moov/mdat/wide/free ile başlayabilir
+    if box_type in (b"moov", b"mdat", b"wide", b"free", b"skip", b"pnot"):
+        return "video", ".mov"
+    return None, None
+
+
 def detect_magic_media(file_path: Path):
     """Dosyanın ilk 32 baytına bakarak gerçek medya türünü tahmin eder."""
     try:
         with open(file_path, "rb") as f:
             header = f.read(32)
-        if len(header) < 12:
-            return None, None
-        for sig, kind, ext in MAGIC_SIGNATURES:
-            if header.startswith(sig):
-                return kind, ext
-        # RIFF....WEBP veya RIFF....AVI
-        if header[:4] == b"RIFF":
-            sub = header[8:12]
-            if sub == b"WEBP":
-                return "image", ".webp"
-            if sub == b"AVI ":
-                return "video", ".avi"
-        # ISO Base Media (MP4 / MOV / HEIC / 3GP)
-        if header[4:8] == b"ftyp":
-            brand = header[8:12].lower()
-            if brand in (b"heic", b"heix", b"hevc", b"mif1", b"msf1"):
-                return "image", ".heic"
-            if brand in (b"qt  ",):
-                return "video", ".mov"
-            if brand.startswith(b"3gp") or brand.startswith(b"3g2"):
-                return "video", ".3gp"
-            return "video", ".mp4"
+        return detect_magic_bytes(header)
     except OSError:
         return None, None
-    return None, None
+
+
+def _has_mp4_moov_atom(file_path: Path, size: int, head_buf: bytes = b"") -> bool:
+    """MP4/MOV dosyasında moov atomunu hem hızlı kutu gezginiyle hem baş/son taramayla kontrol eder."""
+    if b"moov" in head_buf:
+        return True
+    try:
+        with open(file_path, "rb") as f:
+            # 1) Hızlı ISO BMFF üst-seviye kutu gezgini (2 GB+ videolarda bile 3-4 seek ile <0.2ms!)
+            pos = 0
+            for _ in range(40):
+                if pos + 8 > size:
+                    break
+                f.seek(pos)
+                hdr = f.read(16)
+                if len(hdr) < 8:
+                    break
+                bsize = int.from_bytes(hdr[0:4], "big")
+                btype = hdr[4:8]
+                if btype == b"moov":
+                    return True
+                if bsize == 1 and len(hdr) >= 16:
+                    bsize = int.from_bytes(hdr[8:16], "big")
+                elif bsize == 0:
+                    break
+                if bsize < 8:
+                    break
+                pos += bsize
+
+            # 2) Fallback: ilk 256 KB ve son 1 MB taraması
+            chunk_start = f.read(min(size, 262144))
+            if b"moov" in chunk_start:
+                return True
+            if size > 262144:
+                tail_len = min(size, 1048576)
+                f.seek(max(0, size - tail_len))
+                if b"moov" in f.read(tail_len):
+                    return True
+    except OSError:
+        pass
+    return False
+
+
+def _extract_fast_item_meta(head: bytes, entry_path: Path, root_path: Path, mtime: float, birthtime: float = 0.0):
+    """
+    Zaten okunmuş olan 32 KB başlık tamponundan (sıfır ek disk okumasıyla!)
+    gerçek çekim tarihini (EXIF / dosya adı / stat) ve yeri (GPS şehir / klasör adı) çıkarır.
+    """
+    ts = 0
+    gps = None
+
+    # 1) Bellekteki başlıktan hızlı EXIF (JPEG / TIFF / RAW / HEIC)
+    if len(head) > 16:
+        if head[:2] == b"\xff\xd8" or b"Exif\x00\x00" in head:
+            idx = head.find(b"Exif\x00\x00")
+            if idx != -1:
+                ex = _parse_tiff_exif(head[idx + 6:])
+                ts = ex.get("timestamp", 0) or 0
+                gps = ex.get("gps")
+        elif head[:4] in (b"II*\x00", b"MM\x00*"):
+            ex = _parse_tiff_exif(head)
+            ts = ex.get("timestamp", 0) or 0
+            gps = ex.get("gps")
+
+    # 2) Dosya adından tarih (IMG_20240715, WhatsApp Image 2024-07-15 vb.)
+    if not ts:
+        fn_ts = parse_filename_datetime(entry_path.name)
+        if fn_ts:
+            ts = fn_ts
+
+    # 3) Dosya sistemi tarihi
+    if not ts:
+        cands = []
+        if 631152000 <= int(mtime) <= 2051222400:
+            cands.append(int(mtime))
+        if 631152000 <= int(birthtime) <= 2051222400:
+            cands.append(int(birthtime))
+        if cands:
+            ts = min(cands)
+
+    year = 0
+    date_str = "Tarihsiz"
+    if ts > 0:
+        try:
+            dt = datetime.fromtimestamp(ts)
+            year = dt.year
+            date_str = dt.strftime("%Y-%m-%d")
+        except (ValueError, OSError):
+            ts = 0
+
+    place = ""
+    if gps:
+        pl = lookup_offline_place(gps[0], gps[1])
+        if pl:
+            place = pl[0]
+        else:
+            place = f"GPS_{gps[0]:.2f}_{gps[1]:.2f}"
+    if not place:
+        hint = _extract_meaningful_folder_hint(entry_path, [str(root_path)])
+        if hint:
+            place = sanitize_folder_name(hint, max_len=32)
+
+    return ts, year, date_str, place
 
 
 def run_cmd(cmd, timeout=15):
@@ -182,6 +310,7 @@ def check_available_tools():
         "pillow": HAS_PIL,
         "default_rescue_dir": str(DEFAULT_RESCUE_DIR),
         "default_archive_dir": str(DEFAULT_ARCHIVE_DIR),
+        "default_master_dir": str(Path.home() / "Desktop" / "SSD_Duzenlenmis_Kurtarma"),
         "default_compress_dir": str(Path.home() / "Desktop" / "SSD_Sikistirilan_Videolar"),
         "smartctl": shutil.which("smartctl") is not None,
         "is_mac": IS_MAC,
@@ -332,28 +461,29 @@ def inspect_mac_attributes(file_path: Path, st_res):
 def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep_verify: bool = False):
     """
     Fotoğraf, video, belge, metin ve arşivlerin gerçekten açılabilir olup olmadığını kontrol eder.
-    Döndürür: (issues_list, detected_kind, detected_ext)
+    Döndürür: (issues_list, detected_kind, detected_ext, head_bytes)
     """
     issues = []
     detected_kind = kind
     detected_ext = ext
 
     if size == 0:
-        return ["empty_file"], detected_kind, detected_ext
+        return ["empty_file"], detected_kind, detected_ext, b""
 
     try:
         with open(file_path, "rb") as f:
-            head = f.read(4096)
-            # Dosyanın ilk 4 KB'ı tamamen sıfır bayt mı? (exFAT/disk kopma hasarı!)
-            if head and head == b"\x00" * len(head):
-                return ["zeroed_file"], detected_kind, detected_ext
+            # 32 KB tek okuma: hem sıfır-blok kontrolü hem magic-byte hem de EXIF tarih/GPS için yeterli!
+            head = f.read(32768)
+            first_4k = head[:4096]
+            if first_4k and first_4k == b"\x00" * len(first_4k):
+                return ["zeroed_file"], detected_kind, detected_ext, b""
     except OSError:
-        return ["permission_denied"], detected_kind, detected_ext
+        return ["permission_denied"], detected_kind, detected_ext, b""
 
     # 1) BELGE & METİN KONTROLÜ
     if kind == "document":
         if ext == ".pdf":
-            if not head.lstrip().startswith(b"%PDF-"):
+            if not head[:1024].lstrip().startswith(b"%PDF-"):
                 issues.append("corrupt_document")
             elif deep_verify:
                 try:
@@ -375,15 +505,14 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
                 except Exception:
                     issues.append("corrupt_document")
         elif ext in (".txt", ".md", ".csv", ".tsv", ".json", ".xml", ".html", ".htm", ".yml", ".yaml", ".log"):
-            # Metin dosyasında null byte (\x00) varsa dosya bozulmuştur
-            if b"\x00" in head:
+            if b"\x00" in head[:4096]:
                 issues.append("corrupt_document")
             elif ext == ".json" and deep_verify and size < 20 * 1024 * 1024:
                 try:
                     json.loads(file_path.read_text(encoding="utf-8", errors="strict"))
                 except Exception:
                     issues.append("corrupt_document")
-        return issues, detected_kind, detected_ext
+        return issues, detected_kind, detected_ext, head
 
     # 2) ARŞİV KONTROLÜ (.zip, .rar, .7z, .tar, .gz, .bz2, .xz, .dmg)
     if kind == "archive":
@@ -420,7 +549,7 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
                         tf.getmembers()
                 except Exception:
                     issues.append("corrupt_archive")
-        return issues, detected_kind, detected_ext
+        return issues, detected_kind, detected_ext, head
 
     # 3) SES KONTROLÜ
     if kind == "audio":
@@ -428,10 +557,10 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
             rc, _, _ = run_cmd(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(file_path)], timeout=10)
             if rc != 0:
                 issues.append("corrupt_header")
-        return issues, detected_kind, detected_ext
+        return issues, detected_kind, detected_ext, head
 
-    # 4) FOTOĞRAF VE VİDEO KONTROLÜ
-    m_kind, m_ext = detect_magic_media(file_path)
+    # 4) FOTOĞRAF VE VİDEO KONTROLÜ (ek open() çağrısı olmadan bellekteki head üzerinden!)
+    m_kind, m_ext = detect_magic_bytes(head[:32])
 
     strict_checked_exts = {
         ".jpg", ".jpeg", ".png", ".gif", ".bmp", ".webp",
@@ -441,7 +570,7 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
         if m_kind is None:
             issues.append("corrupt_header")
         else:
-            norm_ext = ".jpg" if ext == ".jpeg" else (".tif" if ext == ".tiff" else ext)
+            norm_ext = ".jpg" if ext in (".jpeg", ".jfif", ".jpe") else (".tif" if ext == ".tiff" else (".heic" if ext == ".heif" else ext))
             norm_m = ".jpg" if m_ext == ".jpeg" else m_ext
             iso_family = {".mp4", ".mov", ".m4v", ".3gp"}
             if not (norm_ext in iso_family and norm_m in iso_family):
@@ -450,23 +579,10 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
                     detected_kind = m_kind
                     detected_ext = m_ext
 
-    # MP4 / MOV dosyalarında 'moov' atomu kontrolü
+    # MP4 / MOV dosyalarında 'moov' atomu kontrolü (büyük videolarda kutu gezgini ile yanlış pozitif önlenir)
     if detected_kind == "video" and detected_ext in (".mp4", ".mov", ".m4v") and "corrupt_header" not in issues:
-        try:
-            has_moov = False
-            with open(file_path, "rb") as f:
-                chunk_start = f.read(min(size, 262144))
-                if b"moov" in chunk_start:
-                    has_moov = True
-                elif size > 262144:
-                    f.seek(max(0, size - 524288))
-                    chunk_end = f.read(524288)
-                    if b"moov" in chunk_end:
-                        has_moov = True
-            if not has_moov and size > 1024:
-                issues.append("corrupt_video")
-        except OSError:
-            pass
+        if size > 1024 and not _has_mp4_moov_atom(file_path, size, head):
+            issues.append("corrupt_video")
 
     if deep_verify and "corrupt_header" not in issues:
         if detected_kind == "image" and shutil.which("sips"):
@@ -481,7 +597,7 @@ def inspect_file_integrity(file_path: Path, kind: str, ext: str, size: int, deep
             if rc != 0:
                 issues.append("corrupt_video")
 
-    return issues, detected_kind, detected_ext
+    return issues, detected_kind, detected_ext, head
 
 
 def get_full_system_user_paths():
@@ -754,20 +870,27 @@ class ScanManager:
                 st = entry.stat(follow_symlinks=False)
                 size = st.st_size
                 mtime = st.st_mtime
+                birthtime = getattr(st, "st_birthtime", 0.0) or 0.0
             except OSError:
                 size = 0
                 mtime = 0
+                birthtime = 0.0
                 st = None
                 issues.append("permission_denied")
 
+            head_bytes = b""
             # Gerçek hasar ve açılabilirlik kontrolü
             if "extension_missing" not in issues and "permission_denied" not in issues:
-                int_issues, kind, detected_ext = inspect_file_integrity(entry_path, kind, ext, size, deep_verify=deep_verify)
+                int_issues, kind, detected_ext, head_bytes = inspect_file_integrity(entry_path, kind, ext, size, deep_verify=deep_verify)
                 for ii in int_issues:
                     if ii not in issues:
                         issues.append(ii)
             elif size == 0 and "empty_file" not in issues:
                 issues.append("empty_file")
+
+            capture_ts, cap_year, date_str, place_name = _extract_fast_item_meta(
+                head_bytes, entry_path, root_path, mtime, birthtime
+            )
 
             if parent_hidden_dot or name.startswith("."):
                 issues.append("hidden_dot")
@@ -819,6 +942,10 @@ class ScanManager:
                 "ext": detected_ext,
                 "size": size,
                 "mtime": int(mtime),
+                "capture_ts": capture_ts,
+                "year": cap_year,
+                "date_str": date_str,
+                "place": place_name,
                 "issues": issues,
                 "is_corrupt": is_corrupt,
                 "is_hidden": is_hidden,
@@ -826,6 +953,7 @@ class ScanManager:
                 "is_problem": is_problem,
                 "verify_status": "",
                 "verify_detail": "",
+                "repair_status": "",
             }
 
             with self.lock:
@@ -881,6 +1009,7 @@ ANALYZER = SmartAnalyzer(CACHE_DIR)
 ARCHIVER = ArchiveExecutor()
 DIFFSYNC = DiskDiffSyncManager()
 COMPRESSOR = VideoCompressorManager()
+MASTER_RESCUE = MasterRescueOrganizer()
 
 
 class StrictVerifyManager:
@@ -1145,12 +1274,33 @@ def make_items_accessible(item_ids):
                 ok = False
 
         if ok:
+            # Nokta ile gizlenmiş veya uzantısı eksik/yanlış olan dosyaların adını da yerinde düzelt
+            new_name = p.name.lstrip(".") if (p.name.startswith(".") and not p.name.startswith("._")) else p.name
+            real_ext = (item.get("ext") or "").lower()
+            if ("extension_missing" in item["issues"] or "extension_mismatch" in item["issues"]) and real_ext:
+                stem = Path(new_name).stem or f"dosya_{fid}"
+                new_name = f"{stem}{real_ext}"
+            if new_name and new_name != p.name:
+                cand_p = p.with_name(new_name)
+                c = 1
+                while cand_p.exists():
+                    cand_p = p.with_name(f"{Path(new_name).stem}_{c}{Path(new_name).suffix}")
+                    c += 1
+                try:
+                    p.rename(cand_p)
+                    item["path"] = str(cand_p)
+                    item["name"] = cand_p.name
+                    item["issues"] = [x for x in item["issues"] if x not in ("hidden_dot", "extension_missing", "extension_mismatch")]
+                except OSError:
+                    pass
+
             results["fixed"] += 1
             item["issues"] = [
                 x for x in item["issues"]
                 if x not in ("hidden_flag", "finder_info_corrupt", "locked", "quarantine", "not_writable", "permission_denied")
             ]
             item["is_hidden"] = any(x in item["issues"] for x in ("hidden_dot", "trash_or_recovered"))
+            item["is_format_issue"] = any(x in item["issues"] for x in ("codec_incompatible", "format_needs_convert", "extension_missing", "extension_mismatch"))
             item["is_problem"] = item["is_corrupt"] or item["is_hidden"] or item["is_format_issue"]
             if item.get("verify_status") == "confirmed_inaccessible":
                 item["verify_status"] = "confirmed_ok"
@@ -1793,6 +1943,9 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/compress/status":
             return self._send_json(COMPRESSOR.status())
 
+        if path == "/api/master-rescue/status":
+            return self._send_json(MASTER_RESCUE.status())
+
         if path == "/api/compress/candidates":
             with SCANNER.lock:
                 vids = [
@@ -1819,6 +1972,7 @@ class AppHandler(BaseHTTPRequestHandler):
         if path == "/api/items":
             flt = qs.get("filter", ["problem"])[0]
             q = qs.get("q", [""])[0].strip().lower()
+            sort_by = qs.get("sort", ["default"])[0]
             offset = int(qs.get("offset", ["0"])[0])
             limit = min(int(qs.get("limit", ["120"])[0]), 500)
 
@@ -1849,7 +2003,28 @@ class AppHandler(BaseHTTPRequestHandler):
                 items = [i for i in items if "trash_or_recovered" in i["issues"]]
 
             if q:
-                items = [i for i in items if q in i["name"].lower() or q in i["rel_path"].lower()]
+                items = [
+                    i for i in items
+                    if q in i["name"].lower()
+                    or q in i["rel_path"].lower()
+                    or q in (i.get("place") or "").lower()
+                    or q in (i.get("date_str") or "").lower()
+                ]
+
+            if sort_by == "date_desc":
+                items.sort(key=lambda i: i.get("capture_ts") or i.get("mtime") or 0, reverse=True)
+            elif sort_by == "date_asc":
+                items.sort(key=lambda i: (0 if (i.get("capture_ts") or i.get("mtime")) else 1, i.get("capture_ts") or i.get("mtime") or 0))
+            elif sort_by == "year_desc":
+                items.sort(key=lambda i: (i.get("year") or 0, i.get("capture_ts") or 0), reverse=True)
+            elif sort_by == "place_asc":
+                items.sort(key=lambda i: (0 if i.get("place") else 1, (i.get("place") or "").lower(), -(i.get("capture_ts") or 0)))
+            elif sort_by == "problem_first":
+                items.sort(key=lambda i: (1 if i.get("is_corrupt") else 0, 1 if i.get("is_problem") else 0, i.get("size") or 0), reverse=True)
+            elif sort_by == "size_desc":
+                items.sort(key=lambda i: i.get("size") or 0, reverse=True)
+            elif sort_by == "name_asc":
+                items.sort(key=lambda i: i["name"].lower())
 
             total = len(items)
             page = items[offset: offset + limit]
@@ -1993,6 +2168,29 @@ class AppHandler(BaseHTTPRequestHandler):
             archive_dir = body.get("archive_dir", "").strip()
             res = export_to_apple_photos(archive_dir)
             return self._send_json(res, HTTPStatus.OK if res.get("ok") else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/master-rescue/start":
+            scope = body.get("scope", "all")  # all | problems | corrupt | media | selected
+            sel_ids = set(body.get("ids") or [])
+            with SCANNER.lock:
+                all_items = list(SCANNER.items)
+                roots_copy = list(SCANNER.target_paths)
+            if scope == "problems":
+                targets = [i for i in all_items if i["is_problem"]]
+            elif scope == "corrupt":
+                targets = [i for i in all_items if i["is_corrupt"]]
+            elif scope == "media":
+                targets = [i for i in all_items if i["kind"] in ("image", "video")]
+            elif scope == "selected":
+                targets = [i for i in all_items if i["id"] in sel_ids]
+            else:
+                targets = all_items
+            ok, msg = MASTER_RESCUE.start(targets, roots_copy, body)
+            return self._send_json({"ok": ok, "message": msg, "count": len(targets)}, HTTPStatus.OK if ok else HTTPStatus.BAD_REQUEST)
+
+        if path == "/api/master-rescue/cancel":
+            MASTER_RESCUE.cancel()
+            return self._send_json({"ok": True})
 
         if path == "/api/verify/start":
             mode = body.get("mode", "problems")  # problems | all
