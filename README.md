@@ -2,26 +2,28 @@
 
 Harici SSD'nizi MacBook'a (Apple Silicon / A3250) taktığınızda **Finder'da görünmeyen**, **açılmayan**, **yanlış/eksik uzantılı** veya **format/codec uyumsuzluğu** yaşayan fotoğraf ve videoları otomatik tarayıp tespit eden ve tek tıkla **tüm programlarla uyumlu** şekilde dışarı çıkartan araç.
 
-## MacBook'ta Tek Satırda Kurulum
+## ⚡ MacBook'ta Tek Satırda Güncelleme & Başlatma (Kopyala - Yapıştır)
 
-MacBook'unuzda **Terminal**'i açıp şu tek satırı yapıştırın:
+Uygulama MacBook'ta zaten kuruluysa **Terminal**'e şu tek satırı yapıştırın (eski sürümü kapatır, son sürümü çeker, `/Applications` içine günceller ve otomatik açar):
 
 ```zsh
-git clone https://github.com/blgymtr/ssd-fixer.git ~/ssd-fixer && ~/ssd-fixer/MacBook_Kurulum.command
+cd ~/ssd-fixer && git fetch origin && git reset --hard origin/main && chmod +x MacBook_Kurulum.command && ./MacBook_Kurulum.command
+```
+
+## 🆕 MacBook'ta İlk Kez Tek Satırda Kurulum (Veya Sıfırdan Kur / Güncelle)
+
+MacBook'unuzda henüz `~/ssd-fixer` yoksa (veya hem ilk kurulum hem güncelleme tek komutla olsun isterseniz) **Terminal**'e şunu yapıştırın:
+
+```zsh
+([ -d ~/ssd-fixer/.git ] && cd ~/ssd-fixer && git fetch origin && git reset --hard origin/main || (rm -rf ~/ssd-fixer && git clone https://github.com/blgymtr/ssd-fixer.git ~/ssd-fixer)) && chmod +x ~/ssd-fixer/MacBook_Kurulum.command && ~/ssd-fixer/MacBook_Kurulum.command
 ```
 
 Bu komut:
-1. Uygulamayı `~/ssd-fixer` klasörüne indirir.
+1. Uygulamayı `~/ssd-fixer` klasörüne indirir veya son sürüme günceller.
 2. **`SSD Medya Kurtarici.app`** uygulamasını MacBook'un **Uygulamalar (`/Applications`)** ve **Launchpad** menüsüne kurar.
 3. Uygulamayı otomatik olarak başlatır.
 
 Bundan sonra bir daha Terminal açmadan **Launchpad / Uygulamalar** üzerinden normal bir Mac uygulaması gibi açabilirsiniz.
-
-## Güncelleme (İleride Yeni Sürüm Çıktığında)
-
-```zsh
-cd ~/ssd-fixer && git pull && ./MacBook_Kurulum.command
-```
 
 ## Özellikler
 
